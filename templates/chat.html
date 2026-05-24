@@ -1,0 +1,57 @@
+{% extends 'base.html' %}
+{% block title %}AI Chat – LocalScout{% endblock %}
+{% block content %}
+<div class="page" style="background:var(--sand);">
+  <div class="chat-container">
+
+    <!-- Chat header with city input -->
+    <div class="chat-header">
+      <span style="font-family:'Playfair Display',serif;font-weight:700;font-size:1.1rem;color:var(--dark);flex-shrink:0;">🧭 AI Chat</span>
+      <input type="text" id="chatCityInput" placeholder="Set your city (e.g. Tokyo)" oninput="setChatCity()" />
+      <span style="font-size:0.8rem;color:var(--text-muted);flex-shrink:0;">Ask anything about your destination</span>
+    </div>
+
+    <!-- Suggested questions -->
+    <div class="suggested-qs">
+      <button class="suggested-q" onclick="useSuggested('Is it safe to walk here at night?')">🌙 Night safety?</button>
+      <button class="suggested-q" onclick="useSuggested('Where can I eat cheaply like a local?')">🍜 Cheap local food?</button>
+      <button class="suggested-q" onclick="useSuggested('What are the best hidden spots tourists miss?')">💎 Hidden spots?</button>
+      <button class="suggested-q" onclick="useSuggested('What scams should I watch out for?')">⚠️ Common scams?</button>
+      <button class="suggested-q" onclick="useSuggested('What is the cheapest way to get around?')">🚌 Budget transport?</button>
+    </div>
+
+    <!-- Messages -->
+    <div class="chat-messages" id="chatMessages">
+
+      <!-- Welcome message -->
+      <div class="msg bot">
+        <div class="msg-avatar">🧭</div>
+        <div class="msg-bubble">
+          <strong>Hey {{ session.user_name }}! 👋</strong><br><br>
+          I'm your LocalScout AI guide. Set a city in the bar above, then ask me anything:<br><br>
+          • <em>Is it safe to walk at night near the old city?</em><br>
+          • <em>Where do locals eat breakfast for under $3?</em><br>
+          • <em>What hidden places should I definitely visit?</em><br><br>
+          Ready when you are! 🌍
+        </div>
+      </div>
+
+      <!-- Past history -->
+      {% for msg in history %}
+      <div class="msg {{ 'user' if msg.role == 'user' else 'bot' }}">
+        <div class="msg-avatar">{{ 'U' if msg.role == 'user' else '🧭' }}</div>
+        <div class="msg-bubble">{{ msg.message }}</div>
+      </div>
+      {% endfor %}
+
+    </div>
+
+    <!-- Input row -->
+    <div class="chat-input-row">
+      <textarea id="chatTextarea" placeholder="Ask about safety, budget, hidden gems, transport…" rows="1"></textarea>
+      <button class="btn-send" onclick="sendChat()">➤</button>
+    </div>
+
+  </div>
+</div>
+{% endblock %}

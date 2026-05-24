@@ -1,0 +1,53 @@
+{% extends 'base.html' %}
+{% block title %}Hidden Gems – LocalScout{% endblock %}
+{% block content %}
+<div class="page">
+  <div class="page-hero" style="background:linear-gradient(135deg,#0d1b2a 0%,#1b2e3c 50%,#0077b6 100%);">
+    <div class="page-hero-icon">💎</div>
+    <h1>Hidden Gems</h1>
+    <p>Discover the secret side of any city — the spots locals love and tourists never find.</p>
+  </div>
+
+  <div class="inner-page">
+    <div class="city-picker">
+      <div class="form-group">
+        <label>City or Country</label>
+        <input type="text" id="gemsCity" placeholder="e.g. Porto, Portugal" />
+      </div>
+      <button class="btn btn-yellow" onclick="findGems()">💎 Find Hidden Gems</button>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1rem;max-width:860px;margin:0 auto 2rem;">
+      <div class="feature-card" style="padding:1.3rem;">
+        <div style="font-size:1.8rem;margin-bottom:0.4rem;">☕</div>
+        <h3 style="font-size:1rem;">Secret Cafés</h3>
+        <p style="font-size:0.83rem;">Hidden coffee spots away from tourist streets.</p>
+      </div>
+      <div class="feature-card" style="padding:1.3rem;">
+        <div style="font-size:1.8rem;margin-bottom:0.4rem;">🍽️</div>
+        <h3 style="font-size:1rem;">Local Restaurants</h3>
+        <p style="font-size:0.83rem;">Where locals actually eat — no tourist markup.</p>
+      </div>
+      <div class="feature-card" style="padding:1.3rem;">
+        <div style="font-size:1.8rem;margin-bottom:0.4rem;">🌅</div>
+        <h3 style="font-size:1rem;">Secret Viewpoints</h3>
+        <p style="font-size:0.83rem;">Hidden spots with incredible views tourists miss.</p>
+      </div>
+      <div class="feature-card" style="padding:1.3rem;">
+        <div style="font-size:1.8rem;margin-bottom:0.4rem;">🎭</div>
+        <h3 style="font-size:1rem;">Culture & Nightlife</h3>
+        <p style="font-size:0.83rem;">Authentic experiences and where locals spend evenings.</p>
+      </div>
+    </div>
+
+    <div class="result-card" id="gemsResult" style="display:none;border-left-color:var(--yellow);"></div>
+  </div>
+</div>
+<script>
+const _origGems = findGems;
+async function findGems() {
+  document.getElementById('gemsResult').style.display = 'block';
+  await _origGems();
+}
+</script>
+{% endblock %}

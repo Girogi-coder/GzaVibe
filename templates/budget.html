@@ -1,0 +1,61 @@
+{% extends 'base.html' %}
+{% block title %}Budget – LocalScout{% endblock %}
+{% block content %}
+<div class="page">
+  <div class="page-hero" style="background:linear-gradient(135deg,#0d1b2a 0%,#1b2e3c 50%,#2d6a4f 100%);">
+    <div class="page-hero-icon">💰</div>
+    <h1>Budget Optimizer</h1>
+    <p>Enter your daily budget and destination — get a complete AI travel plan that maximizes every dollar.</p>
+  </div>
+
+  <div class="inner-page">
+    <div class="city-picker" style="flex-wrap:wrap;">
+      <div class="form-group" style="flex:2;min-width:180px;">
+        <label>City or Country</label>
+        <input type="text" id="budgetCity" placeholder="e.g. Vietnam, Hanoi" />
+      </div>
+      <div class="form-group" style="flex:1;min-width:120px;">
+        <label>Daily Budget (USD $)</label>
+        <input type="number" id="budgetAmount" placeholder="50" min="5" value="50" />
+      </div>
+      <div class="form-group" style="flex:1;min-width:100px;">
+        <label>Number of Days</label>
+        <input type="number" id="budgetDays" placeholder="3" min="1" max="30" value="3" />
+      </div>
+      <button class="btn btn-green" onclick="analyzeBudget()">💰 Generate Plan</button>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1rem;max-width:860px;margin:0 auto 2rem;">
+      <div class="feature-card" style="padding:1.3rem;">
+        <div style="font-size:1.8rem;margin-bottom:0.4rem;">🍜</div>
+        <h3 style="font-size:1rem;">Cheap Eats</h3>
+        <p style="font-size:0.83rem;">Best value local restaurants and street food options.</p>
+      </div>
+      <div class="feature-card" style="padding:1.3rem;">
+        <div style="font-size:1.8rem;margin-bottom:0.4rem;">🚌</div>
+        <h3 style="font-size:1rem;">Budget Transport</h3>
+        <p style="font-size:0.83rem;">Cheapest ways to get around — buses, metro, shared rides.</p>
+      </div>
+      <div class="feature-card" style="padding:1.3rem;">
+        <div style="font-size:1.8rem;margin-bottom:0.4rem;">🏨</div>
+        <h3 style="font-size:1rem;">Accommodation</h3>
+        <p style="font-size:0.83rem;">Best budget hostels, guesthouses, and cheap hotels.</p>
+      </div>
+      <div class="feature-card" style="padding:1.3rem;">
+        <div style="font-size:1.8rem;margin-bottom:0.4rem;">🎯</div>
+        <h3 style="font-size:1rem;">Free Activities</h3>
+        <p style="font-size:0.83rem;">Top free and almost-free things to do as a tourist.</p>
+      </div>
+    </div>
+
+    <div class="result-card" id="budgetResult" style="display:none;border-left-color:var(--green-mid);"></div>
+  </div>
+</div>
+<script>
+const _origBudget = analyzeBudget;
+async function analyzeBudget() {
+  document.getElementById('budgetResult').style.display = 'block';
+  await _origBudget();
+}
+</script>
+{% endblock %}
