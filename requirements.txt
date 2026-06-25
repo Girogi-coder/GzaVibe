@@ -4,3 +4,12 @@ werkzeug
 google-generativeai
 python-dotenv
 gunicorn
+gtts
+flask
+flask-sqlalchemy
+flask-mail
+werkzeug
+google-genai
+requests
+python-dotenv
+gunicorn
