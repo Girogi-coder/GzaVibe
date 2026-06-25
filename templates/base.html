@@ -25,6 +25,7 @@
     <a href="{{ url_for('budget') }}"  class="nav-link {% if request.endpoint=='budget'  %}active{% endif %}">Budget</a>
     <a href="{{ url_for('gems') }}"    class="nav-link {% if request.endpoint=='gems'    %}active{% endif %}">Hidden Gems</a>
     <a href="{{ url_for('chat') }}"    class="nav-link {% if request.endpoint=='chat'    %}active{% endif %}">AI Chat</a>
+    <a href="{{ url_for('guide') }}"    class="nav-link {% if request.endpoint=='guide'  %}active{% endif %}">Guide</a>
   </div>
   <div class="nav-right">
     <a href="{{ url_for('profile') }}" class="nav-profile">
@@ -44,6 +45,7 @@
   <a href="{{ url_for('chat') }}"    onclick="toggleMenu()">AI Chat</a>
   <a href="{{ url_for('profile') }}" onclick="toggleMenu()">Profile</a>
   <a href="{{ url_for('logout') }}"  onclick="toggleMenu()">Logout</a>
+  <a href="{{ url_for('map_view') }}"  onclick="toggleMenu()">Map</a>
 </div>
 {% endif %}
 
