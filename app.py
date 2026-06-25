@@ -24,15 +24,6 @@ app.config['SECRET_KEY'] = 'localscout-secret-key-change-in-production'
 app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///localscout.db'
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
-app.config['MAIL_SERVER']        = 'smtp.gmail.com'
-app.config['MAIL_PORT']          = 465
-app.config['MAIL_USE_TLS']       = False
-app.config['MAIL_USE_SSL']       = True
-app.config['MAIL_USERNAME']      = os.getenv('MAIL_USERNAME', '')
-app.config['MAIL_PASSWORD']      = os.getenv('MAIL_PASSWORD', '')
-app.config['MAIL_DEFAULT_SENDER'] = os.getenv('MAIL_DEFAULT_SENDER', '')
-app.config['MAIL_TIMEOUT']       = 10
-
 mail = Mail(app)
 
 
@@ -162,7 +153,6 @@ def forgot_password():
     if request.method == 'POST':
         email = request.form.get('email', '').strip()
         user  = User.query.filter_by(email=email).first()
-
         success_msg = 'If that email is registered, a reset link has been sent.'
 
         if user:
@@ -173,19 +163,15 @@ def forgot_password():
                 ).update({'used': True})
                 db.session.commit()
 
-                token     = secrets.token_urlsafe(32)
-                expires   = datetime.utcnow() + timedelta(hours=1)
-                prt       = PasswordResetToken(user_id=user.id, token=token, expires_at=expires)
+                token   = secrets.token_urlsafe(32)
+                expires = datetime.utcnow() + timedelta(hours=1)
+                prt     = PasswordResetToken(user_id=user.id, token=token, expires_at=expires)
                 db.session.add(prt)
                 db.session.commit()
 
                 reset_url = url_for('reset_password', token=token, _external=True)
 
-                msg = Message(
-                    subject='LocalScout – Reset Your Password',
-                    recipients=[user.email]
-                )
-                msg.html = f"""
+                html_content = f"""
                 <div style="font-family:sans-serif;max-width:480px;margin:auto">
                   <h2 style="color:#2d6a4f">🧭 LocalScout</h2>
                   <p>Hi <strong>{user.name}</strong>,</p>
@@ -207,11 +193,22 @@ def forgot_password():
                   </p>
                 </div>
                 """
-                mail.send(msg)
+
+                import sendgrid
+                from sendgrid.helpers.mail import Mail as SGMail
+
+                sg  = sendgrid.SendGridAPIClient(api_key=os.getenv('SENDGRID_API_KEY'))
+                msg = SGMail(
+                    from_email=os.getenv('MAIL_DEFAULT_SENDER'),
+                    to_emails=user.email,
+                    subject='LocalScout – Reset Your Password',
+                    html_content=html_content
+                )
+                response = sg.send(msg)
+                print(f'[SendGrid] Status: {response.status_code}')
 
             except Exception as e:
                 print(f'[Mail] Error: {e}')
-                # Never crash — always show the same message to the user
 
         flash(success_msg, 'info')
         return redirect(url_for('forgot_password'))
