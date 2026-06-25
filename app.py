@@ -161,25 +161,24 @@ def forgot_password():
         email = request.form.get('email', '').strip()
         user  = User.query.filter_by(email=email).first()
 
-        # Always show the same message (prevents email enumeration)
         success_msg = 'If that email is registered, a reset link has been sent.'
 
         if user:
-            # Invalidate any existing unused tokens for this user
-            PasswordResetToken.query.filter_by(
-                user_id=user.id, used=False
-            ).update({'used': True})
-            db.session.commit()
-
-            token     = secrets.token_urlsafe(32)
-            expires   = datetime.utcnow() + timedelta(hours=1)
-            prt       = PasswordResetToken(user_id=user.id, token=token, expires_at=expires)
-            db.session.add(prt)
-            db.session.commit()
-
-            reset_url = url_for('reset_password', token=token, _external=True)
-
             try:
+                # Invalidate any existing unused tokens for this user
+                PasswordResetToken.query.filter_by(
+                    user_id=user.id, used=False
+                ).update({'used': True})
+                db.session.commit()
+
+                token     = secrets.token_urlsafe(32)
+                expires   = datetime.utcnow() + timedelta(hours=1)
+                prt       = PasswordResetToken(user_id=user.id, token=token, expires_at=expires)
+                db.session.add(prt)
+                db.session.commit()
+
+                reset_url = url_for('reset_password', token=token, _external=True)
+
                 msg = Message(
                     subject='LocalScout – Reset Your Password',
                     recipients=[user.email]
@@ -207,13 +206,10 @@ def forgot_password():
                 </div>
                 """
                 mail.send(msg)
+
             except Exception as e:
-                print(f'[Mail] Failed to send reset email: {e}')
-                # In dev: print the link so you can still test
-                print(f'[Dev] Reset link: {reset_url}')
-                # REMOVE these 2 lines before deploying to production
-                if app.debug:
-                    flash(f'[DEV MODE] Reset link: {reset_url}', 'info')
+                print(f'[Mail] Error: {e}')
+                # Never crash — always show the same message to the user
 
         flash(success_msg, 'info')
         return redirect(url_for('forgot_password'))
