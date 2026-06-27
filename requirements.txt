@@ -1,6 +1,5 @@
 flask
 flask-sqlalchemy
-flask-mail
 werkzeug
 google-generativeai
 requests

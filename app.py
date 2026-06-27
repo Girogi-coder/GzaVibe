@@ -9,7 +9,8 @@ import os
 from gtts import gTTS
 from functools import wraps
 from dotenv import load_dotenv
-from flask_mail import Mail, Message
+import sendgrid
+from sendgrid.helpers.mail import Mail as SGMail
 import secrets
 from datetime import datetime, timedelta
 
@@ -24,20 +25,10 @@ app.config['SECRET_KEY'] = 'localscout-secret-key-change-in-production'
 app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///localscout.db'
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
-app.config['MAIL_SERVER']         = 'smtp.gmail.com'
-app.config['MAIL_PORT']           = 587
-app.config['MAIL_USE_TLS']        = True
-app.config['MAIL_USERNAME']       = os.getenv('MAIL_USERNAME')
-app.config['MAIL_PASSWORD']       = os.getenv('MAIL_PASSWORD')
-app.config['MAIL_DEFAULT_SENDER'] = os.getenv('MAIL_DEFAULT_SENDER')
-
-mail = Mail(app)
-
-
 db = SQLAlchemy(app)
 
 ELEVENLABS_API_KEY = os.getenv("ELEVENLABS_API_KEY", "")
-ELEVENLABS_VOICE_ID = "pNInz6obpgDQGcFmaJgB"  # default voice "Rachel" - multilingual
+ELEVENLABS_VOICE_ID = "pNInz6obpgDQGcFmaJgB"
 
 # ── Models ────────────────────────────────────────────────────────────────────
 
@@ -67,9 +58,9 @@ class ChatHistory(db.Model):
     id          = db.Column(db.Integer, primary_key=True)
     user_id     = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
     city        = db.Column(db.String(100))
-    role        = db.Column(db.String(10))   # 'user' or 'assistant'
+    role        = db.Column(db.String(10))
     message     = db.Column(db.Text, nullable=False)
-    page        = db.Column(db.String(50))   # 'chat','safety','budget','gems'
+    page        = db.Column(db.String(50))
     timestamp   = db.Column(db.DateTime, default=datetime.utcnow)
 
 # ── Gemini key failover ────────────────────────────────────────────────────────
@@ -164,7 +155,6 @@ def forgot_password():
 
         if user:
             try:
-                # Invalidate any existing unused tokens for this user
                 PasswordResetToken.query.filter_by(
                     user_id=user.id, used=False
                 ).update({'used': True})
@@ -201,19 +191,18 @@ def forgot_password():
                 </div>
                 """
 
-                msg = Message(
+                sg_msg = SGMail(
+                    from_email=os.getenv('MAIL_DEFAULT_SENDER'),
+                    to_emails=user.email,
                     subject='LocalScout – Reset Your Password',
-                    recipients=[user.email],
-                    html=html_content
+                    html_content=html_content
                 )
-                mail.send(msg)
-                print(f'[Mail] Reset email sent to {user.email}')
-
+                sg = sendgrid.SendGridAPIClient(api_key=os.getenv('SENDGRID_API_KEY'))
+                sg_response = sg.send(sg_msg)
+                print(f'[SendGrid] Reset email sent, status: {sg_response.status_code}')
 
             except Exception as e:
-
-                print(f'[Mail] Error: {e}')
-
+                print(f'[SendGrid] Error: {e}')
                 flash(f'DEBUG ERROR: {str(e)}', 'error')
 
         flash(success_msg, 'info')
@@ -444,10 +433,6 @@ Be specific. Be opinionated. If a place is worth going to, say why passionately.
 @app.route('/api/budget_structured', methods=['POST'])
 @login_required
 def api_budget_structured():
-    """
-    Receives a fully-formed prompt from the frontend and returns raw Gemini text.
-    The frontend parses the JSON inside data.reply to build the clock-based timeline.
-    """
     data = request.json
     city = data.get('city', '').strip()
     budget = data.get('budget', '50')
@@ -460,7 +445,6 @@ def api_budget_structured():
 
     reply = call_gemini(prompt)
 
-    # Save a record to chat history
     db.session.add(ChatHistory(
         user_id=session['user_id'],
         city=city,
@@ -515,13 +499,12 @@ def guide():
 def api_guide():
     data    = request.json
     city    = data.get('city', '').strip()
-    topic   = data.get('topic', '').strip()   # 'landmarks', 'culture', 'history', or ''
-    message = data.get('message', '').strip() # free-form question
+    topic   = data.get('topic', '').strip()
+    message = data.get('message', '').strip()
 
     if not city:
         return jsonify({'error': 'City required'}), 400
 
-    # Build prompt based on mode
     if topic == 'landmarks':
         prompt = f"""You are LocalScout's expert city guide.
 Give a rich, detailed guide to the top landmarks and sights of {city}.
@@ -580,8 +563,6 @@ Be concise but complete. Use bullet points or sections where it helps clarity.""
 
     reply = call_gemini(prompt)
 
-    # Save to chat history
-    label = topic if topic else 'guide'
     db.session.add(ChatHistory(
         user_id=session['user_id'], city=city,
         role='user',
@@ -606,7 +587,6 @@ def tts():
     if len(text) > 2000:
         text = text[:2000]
 
-    # ── Try ElevenLabs first (premium voice) ──────────────────────────────────
     if ELEVENLABS_API_KEY:
         try:
             url = f'https://api.elevenlabs.io/v1/text-to-speech/{ELEVENLABS_VOICE_ID}'
@@ -623,12 +603,9 @@ def tts():
             if resp.status_code == 200:
                 return Response(resp.content, mimetype='audio/mpeg')
             print(f'ElevenLabs error: {resp.status_code} {resp.text}')
-            # Fall through to gTTS if ElevenLabs fails
         except Exception as e:
             print(f'ElevenLabs exception: {e}')
-            # Fall through to gTTS
 
-    # ── Fallback: gTTS (free, no API key needed) ──────────────────────────────
     try:
         tts_obj = gTTS(text=text, lang='en', slow=False)
         buf = io.BytesIO()
@@ -644,7 +621,6 @@ def tts():
 with app.app_context():
     db.create_all()
 
-# In app.py, change the last line to:
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port)
