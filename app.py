@@ -248,16 +248,6 @@ def reset_password(token):
 def home():
     return render_template('home.html', name=session.get('user_name'))
 
-@app.route('/explore')
-@login_required
-def explore():
-    return render_template('explore.html')
-
-@app.route('/safety')
-@login_required
-def safety():
-    return render_template('safety.html')
-
 @app.route('/budget')
 @login_required
 def budget():
@@ -315,34 +305,6 @@ User question: {message}"""
                                role='user',      message=message, page='chat'))
     db.session.add(ChatHistory(user_id=session['user_id'], city=city,
                                role='assistant', message=reply,   page='chat'))
-    db.session.commit()
-    return jsonify({'reply': reply})
-
-@app.route('/api/safety', methods=['POST'])
-@login_required
-def api_safety():
-    data = request.json
-    city = data.get('city', '').strip()
-    if not city:
-        return jsonify({'error': 'City required'}), 400
-
-    prompt = f"""You are a travel safety expert for LocalScout.
-Analyze safety for a tourist in: {city}
-
-Provide a detailed JSON-style structured response covering:
-1. Overall safety score (1-10)
-2. Safe neighborhoods/areas to stay
-3. Areas to avoid (dangerous zones)
-4. Night safety tips
-5. Common scams targeting tourists
-6. Emergency numbers
-7. General safety advice
-
-Be specific, factual, and practical. Format clearly with headers."""
-
-    reply = call_gemini(prompt)
-    db.session.add(ChatHistory(user_id=session['user_id'], city=city,
-                               role='assistant', message=reply, page='safety'))
     db.session.commit()
     return jsonify({'reply': reply})
 

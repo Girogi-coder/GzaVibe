@@ -20,8 +20,6 @@
   </a>
   <div class="nav-links">
     <a href="{{ url_for('home') }}"    class="nav-link {% if request.endpoint=='home'    %}active{% endif %}">Home</a>
-    <a href="{{ url_for('explore') }}" class="nav-link {% if request.endpoint=='explore' %}active{% endif %}">Explore</a>
-    <a href="{{ url_for('safety') }}"  class="nav-link {% if request.endpoint=='safety'  %}active{% endif %}">Safety</a>
     <a href="{{ url_for('budget') }}"  class="nav-link {% if request.endpoint=='budget'  %}active{% endif %}">Budget</a>
     <a href="{{ url_for('gems') }}"    class="nav-link {% if request.endpoint=='gems'    %}active{% endif %}">Hidden Gems</a>
     <a href="{{ url_for('chat') }}"    class="nav-link {% if request.endpoint=='chat'    %}active{% endif %}">AI Chat</a>
@@ -38,8 +36,6 @@
 </nav>
 <div class="nav-mobile-menu" id="mobileMenu">
   <a href="{{ url_for('home') }}"    onclick="toggleMenu()">Home</a>
-  <a href="{{ url_for('explore') }}" onclick="toggleMenu()">Explore</a>
-  <a href="{{ url_for('safety') }}"  onclick="toggleMenu()">Safety</a>
   <a href="{{ url_for('budget') }}"  onclick="toggleMenu()">Budget</a>
   <a href="{{ url_for('gems') }}"    onclick="toggleMenu()">Hidden Gems</a>
   <a href="{{ url_for('chat') }}"    onclick="toggleMenu()">AI Chat</a>
