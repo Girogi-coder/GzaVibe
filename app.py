@@ -3,7 +3,7 @@ from flask import Flask, render_template, request, jsonify, session, redirect, u
 from flask_sqlalchemy import SQLAlchemy
 from werkzeug.security import generate_password_hash, check_password_hash
 from datetime import datetime
-import google.generativeai as genai
+import google.genai as genai
 import io
 import os
 from gtts import gTTS
@@ -30,9 +30,38 @@ db = SQLAlchemy(app)
 ELEVENLABS_API_KEY = os.getenv("ELEVENLABS_API_KEY", "")
 ELEVENLABS_VOICE_ID = "pNInz6obpgDQGcFmaJgB"
 
+
+class Place(db.Model):
+    __tablename__ = 'places'
+
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(200), nullable=False)
+    city = db.Column(db.String(100), nullable=False, index=True)
+    category = db.Column(db.String(100))
+    address = db.Column(db.String(300))
+    description = db.Column(db.Text)
+    rating = db.Column(db.Float)
+    lat = db.Column(db.Float)
+    lng = db.Column(db.Float)
+
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'name': self.name,
+            'city': self.city,
+            'category': self.category,
+            'address': self.address,
+            'description': self.description,
+            'rating': self.rating,
+            'lat': self.lat,
+            'lng': self.lng,
+        }
+
+
 # ── Models ────────────────────────────────────────────────────────────────────
 
 class User(db.Model):
+    __tablename__ = 'users'
     id          = db.Column(db.Integer, primary_key=True)
     name        = db.Column(db.String(100), nullable=False)
     email       = db.Column(db.String(150), unique=True, nullable=False)
@@ -42,7 +71,7 @@ class User(db.Model):
 
 class PasswordResetToken(db.Model):
     id         = db.Column(db.Integer, primary_key=True)
-    user_id    = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
     token      = db.Column(db.String(100), unique=True, nullable=False)
     expires_at = db.Column(db.DateTime, nullable=False)
     used       = db.Column(db.Boolean, default=False)
@@ -55,13 +84,14 @@ class PasswordResetToken(db.Model):
 
 
 class ChatHistory(db.Model):
-    id          = db.Column(db.Integer, primary_key=True)
-    user_id     = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
-    city        = db.Column(db.String(100))
-    role        = db.Column(db.String(10))
-    message     = db.Column(db.Text, nullable=False)
-    page        = db.Column(db.String(50))
-    timestamp   = db.Column(db.DateTime, default=datetime.utcnow)
+    __tablename__ = 'chat_history'
+    id      = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column('user_id', db.Integer, db.ForeignKey('users.id'), nullable=False)
+    city    = db.Column(db.String(100))
+    role    = db.Column(db.String(10))
+    message = db.Column(db.Text, nullable=False)
+    page    = db.Column(db.String(50))
+    timestamp = db.Column(db.DateTime, default=datetime.utcnow)
 
 # ── Gemini key failover ────────────────────────────────────────────────────────
 
@@ -83,9 +113,11 @@ def call_gemini(prompt: str) -> str:
         if not key:
             continue
         try:
-            genai.configure(api_key=key)
-            model = genai.GenerativeModel('gemini-2.5-flash')
-            response = model.generate_content(prompt)
+            client = genai.Client(api_key=key)
+            response = client.models.generate_content(
+                model='gemini-2.5-flash',
+                contents=prompt
+            )
             return response.text
         except Exception as e:
             print(f'[Gemini] Key failed: {e}')
@@ -308,7 +340,9 @@ User question: {message}"""
     db.session.commit()
     return jsonify({'reply': reply})
 
-@app.route('/api/budget', methods=['POST'])
+
+
+
 @login_required
 def api_budget():
     data   = request.json
@@ -348,48 +382,100 @@ def api_gems():
     if not city:
         return jsonify({'error': 'City required'}), 400
 
+    # Check if we have this city in our database
+    db_places = get_city_places(city)
+
+    if db_places:
+        # Format database places into a structured response
+        by_category = {}
+        for p in db_places:
+            cat = p['category'] or 'Other'
+            if cat not in by_category:
+                by_category[cat] = []
+            by_category[cat].append(p)
+
+        lines = [f"## 💎 Hidden Gems of {city}\n"]
+        lines.append("*These places are curated from our local database.*\n")
+
+        cat_emojis = {
+            'Historical': '🏛️',
+            'Nature': '🌿',
+            'Museum': '🏺',
+            'Landmark': '📍',
+            'Market': '🛍️',
+            'Culture': '🎭',
+            'Attraction': '🎡',
+        }
+
+        for cat, places in by_category.items():
+            emoji = cat_emojis.get(cat, '📌')
+            lines.append(f"\n### {emoji} {cat}\n")
+            for p in places:
+                lines.append(f"**{p['name']}**")
+                if p.get('history'):
+                    lines.append(p['history'] + "\n")
+                else:
+                    lines.append("A local gem worth visiting.\n")
+
+        lines.append("\n---\n*Want to know more about any of these places? Ask in the AI Chat!*")
+        reply = "\n".join(lines)
+
+        db.session.add(ChatHistory(
+            user_id=session['user_id'], city=city,
+            role='assistant', message=reply, page='gems'
+        ))
+        db.session.commit()
+        return jsonify({
+            'reply': reply,
+            'source': 'database',
+            'places': db_places
+        })
+
+    # Not in DB → fall back to Gemini
     prompt = f"""You are a deeply knowledgeable local insider for LocalScout — not a tourist guide, but someone who has actually lived in {city} for years.
 
-Your job is to reveal the kind of places and experiences that locals treasure but rarely share with outsiders. Avoid anything that appears on TripAdvisor's top 10 or in mainstream travel blogs.
+    Your job is to reveal the kind of places and experiences that locals treasure but rarely share with outsiders. Avoid anything that appears on TripAdvisor's top 10 or in mainstream travel blogs.
 
-For each recommendation, include:
-- The exact name and neighborhood
-- Why locals love it (not just what it is)
-- The best time to go and what to order/do
-- One insider tip that makes the visit better
+    For each recommendation, include:
+    - The exact name and neighborhood
+    - Why locals love it (not just what it is)
+    - The best time to go and what to order/do
+    - One insider tip that makes the visit better
 
-Categories to cover:
+    Categories to cover:
 
-🍵 HIDDEN CAFÉS & COFFEE SPOTS
-Pick 2–3 spots with real character — hole-in-the-wall places, spots with a story, or cafés where creatives and locals actually hang out.
+    🍵 HIDDEN CAFÉS & COFFEE SPOTS
+    Pick 2–3 spots with real character — hole-in-the-wall places, spots with a story, or cafés where creatives and locals actually hang out.
 
-🍽️ UNDERRATED LOCAL RESTAURANTS
-2–3 places serving authentic local cuisine that tourists walk past. Include a must-try dish and approximate price range.
+    🍽️ UNDERRATED LOCAL RESTAURANTS
+    2–3 places serving authentic local cuisine that tourists walk past. Include a must-try dish and approximate price range.
 
-🌅 SECRET VIEWPOINTS & SCENIC SPOTS
-1–2 places with stunning views or atmosphere that aren't overrun with tourists. Explain exactly how to find them.
+    🌅 SECRET VIEWPOINTS & SCENIC SPOTS
+    1–2 places with stunning views or atmosphere that aren't overrun with tourists. Explain exactly how to find them.
 
-🛍️ LOCAL MARKETS & AUTHENTIC SHOPPING
-1–2 markets or shops where you can find real local goods — not souvenirs made in China.
+    🛍️ LOCAL MARKETS & AUTHENTIC SHOPPING
+    1–2 markets or shops where you can find real local goods — not souvenirs made in China.
 
-🎭 CULTURAL EXPERIENCES TOURISTS MISS
-1–2 events, spaces, or traditions that give a genuine feel for local life (neighborhood festivals, community spaces, art collectives, etc.)
+    🎭 CULTURAL EXPERIENCES TOURISTS MISS
+    1–2 events, spaces, or traditions that give a genuine feel for local life (neighborhood festivals, community spaces, art collectives, etc.)
 
-🌙 WHERE LOCALS ACTUALLY GO AT NIGHT
-1–2 bars, spots, or evening activities that locals prefer over tourist nightlife strips.
+    🌙 WHERE LOCALS ACTUALLY GO AT NIGHT
+    1–2 bars, spots, or evening activities that locals prefer over tourist nightlife strips.
 
-🚗 NEARBY DAY TRIPS MOST TOURISTS SKIP
-1 underrated destination within 1–2 hours that rewards the effort.
+    🚗 NEARBY DAY TRIPS MOST TOURISTS SKIP
+    1 underrated destination within 1–2 hours that rewards the effort.
 
-End with one short paragraph called "THE GOLDEN RULE" — the single most important piece of advice for experiencing {city} like a local.
+    End with one short paragraph called "THE GOLDEN RULE" — the single most important piece of advice for experiencing {city} like a local.
 
-Be specific. Be opinionated. If a place is worth going to, say why passionately. If there's a catch (cash only, hard to find, seasonal), mention it."""
+    Be specific. Be opinionated. If a place is worth going to, say why passionately. If there's a catch (cash only, hard to find, seasonal), mention it."""
 
     reply = call_gemini(prompt)
-    db.session.add(ChatHistory(user_id=session['user_id'], city=city,
-                               role='assistant', message=reply, page='gems'))
+    db.session.add(ChatHistory(
+        user_id=session['user_id'], city=city,
+        role='assistant', message=reply, page='gems'
+    ))
     db.session.commit()
-    return jsonify({'reply': reply})
+    return jsonify({'reply': reply, 'source': 'gemini'})
 
 
 @app.route('/api/budget_structured', methods=['POST'])
@@ -509,16 +595,49 @@ Cover:
 
 Make it engaging — like a great documentary, not a textbook."""
 
+
     elif message:
+
+        # Check local DB first
+
+        db_result = check_local_db(message)
+
+        if db_result:
+            reply = f"📍 {db_result['name']} ({db_result['category']})\n\n{db_result['history']}"
+
+            db.session.add(ChatHistory(
+
+                user_id=session['user_id'], city=city,
+
+                role='user', message=message, page='guide'
+
+            ))
+
+            db.session.add(ChatHistory(
+
+                user_id=session['user_id'], city=city,
+
+                role='assistant', message=reply, page='guide'
+
+            ))
+
+            db.session.commit()
+
+            return jsonify({'reply': reply, 'source': 'database'})
+
+        # Not in DB → ask Gemini
+
         prompt = f"""You are LocalScout, an expert AI city guide with deep knowledge of {city}.
-A traveler is asking you a question about this city. Answer thoroughly and helpfully.
-If the question requires current/recent information (events, prices, openings), 
-acknowledge your knowledge may have limits but give your best answer.
 
-City: {city}
-Question: {message}
+    A traveler is asking you a question about this city. Answer thoroughly and helpfully.
 
-Be concise but complete. Use bullet points or sections where it helps clarity."""
+
+    City: {city}
+
+    Question: {message}
+
+
+    Be concise but complete. Use bullet points or sections where it helps clarity."""
 
     else:
         return jsonify({'error': 'Provide a topic or message'}), 400
@@ -537,6 +656,119 @@ Be concise but complete. Use bullet points or sections where it helps clarity.""
     ))
     db.session.commit()
     return jsonify({'reply': reply})
+
+@app.route('/api/locations', methods=['GET'])
+def api_locations():
+    """Return all DB locations as JSON for the map"""
+    import psycopg2
+    try:
+        conn = psycopg2.connect(
+            dbname="localscout", user="postgres",
+            password=os.getenv("DB_PASSWORD"),
+            host="localhost", port="5432"
+        )
+        cur = conn.cursor()
+        cur.execute("""
+            SELECT name, category, history, latitude, longitude
+            FROM locations
+            WHERE latitude != 0.0 AND longitude != 0.0
+        """)
+        rows = cur.fetchall()
+        cur.close()
+        conn.close()
+        places = [
+            {
+                "name": r[0],
+                "category": r[1],
+                "history": r[2] or "",
+                "lat": r[3],
+                "lng": r[4]
+            }
+            for r in rows
+        ]
+        return jsonify({"places": places, "city": "Kutaisi"})
+    except Exception as e:
+        print(f"[api/locations] Error: {e}")
+        return jsonify({"places": [], "error": str(e)}), 500
+
+def check_local_db(place_name):
+    """Check PostgreSQL LocalScout DB for place info"""
+    try:
+        import psycopg2
+        conn = psycopg2.connect(
+            dbname="localscout",
+            user="postgres",
+            password=os.getenv("DB_PASSWORD"),
+            host="localhost",
+            port="5432"
+        )
+        cur = conn.cursor()
+        cur.execute("""
+            SELECT name, category, history 
+            FROM locations 
+            WHERE LOWER(name) LIKE LOWER(%s) AND history IS NOT NULL
+            LIMIT 1
+        """, (f'%{place_name}%',))
+        row = cur.fetchone()
+        cur.close()
+        conn.close()
+        if row:
+            return {"name": row[0], "category": row[1], "history": row[2]}
+    except Exception as e:
+        print(f"[LocalDB] Error: {e}")
+    return None
+
+def gems_debug():
+    city = request.args.get('city', 'Kutaisi')
+    places = get_city_places(city)
+    return jsonify({
+        'count': len(places),
+        'places': places[:3],  # first 3 only
+        'has_lat': any(p.get('lat') and p['lat'] != 0 for p in places),
+    })
+
+
+
+def get_city_places(city):
+    """Return list of place dicts for a city."""
+    try:
+        # NOTE: Location has no 'city' column! See note below.
+        results = Location.query.filter(Location.city.ilike(city)).all()
+    except Exception as e:
+        print(f"DB query failed: {e}")
+        return []
+
+    if not results:
+        return []
+
+    places = []
+    for p in results:
+        places.append({
+            'name': p.name,
+            'category': p.category,
+            'history': getattr(p, 'history', None) or getattr(p, 'description', None),
+            'lat': float(p.latitude) if p.latitude is not None else 0.0,
+            'lng': float(p.longitude) if p.longitude is not None else 0.0,
+        })
+
+    return places
+
+class Location(db.Model):
+    __tablename__ = 'locations'
+    __table_args__ = {'extend_existing': True}
+
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(120), nullable=False)
+    description = db.Column(db.Text)
+    history = db.Column(db.Text)
+    latitude = db.Column(db.Float, nullable=False)
+    longitude = db.Column(db.Float, nullable=False)
+    category = db.Column(db.String(80))
+    city = db.Column(db.String(100), index=True)   # ← ADD THIS
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
+
 
 @app.route('/api/tts', methods=['POST'])
 @login_required
@@ -584,5 +816,7 @@ with app.app_context():
     db.create_all()
 
 if __name__ == '__main__':
+    with app.app_context():
+        db.create_all()
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port)

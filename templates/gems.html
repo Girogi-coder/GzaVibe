@@ -12,7 +12,8 @@
     <div class="city-picker">
       <div class="form-group">
         <label>City or Country</label>
-        <input type="text" id="gemsCity" placeholder="e.g. Porto, Portugal" />
+        <input type="text" id="gemsCity" placeholder="e.g. Kutaisi, Porto, Tokyo…"
+               onkeydown="if(event.key==='Enter') findGems()" />
       </div>
       <button class="btn btn-yellow" onclick="findGems()">💎 Find Hidden Gems</button>
     </div>
@@ -40,14 +41,129 @@
       </div>
     </div>
 
-    <div class="result-card" id="gemsResult" style="display:none;border-left-color:var(--yellow);"></div>
+    <div id="gemsResult" style="display:none;"></div>
   </div>
 </div>
+
 <script>
-const _origGems = findGems;
 async function findGems() {
-  document.getElementById('gemsResult').style.display = 'block';
-  await _origGems();
+  const city = document.getElementById('gemsCity').value.trim();
+  if (!city) { alert('Enter a city name first.'); return; }
+
+  const result = document.getElementById('gemsResult');
+  result.style.display = 'block';
+  result.innerHTML = `
+    <div style="padding:2rem;text-align:center;color:var(--muted);">
+      <div style="font-size:2rem;margin-bottom:0.5rem;">💎</div>
+      Searching for hidden gems in <strong style="color:var(--white)">${city}</strong>…
+    </div>`;
+
+  try {
+    const res = await fetch('/api/gems', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ city })
+    });
+    const data = await res.json();
+
+    if (data.error) {
+      result.innerHTML = `<div style="color:#ef4444;padding:1rem;">${data.error}</div>`;
+      return;
+    }
+
+    // Check if from database (Kutaisi) with real places
+    if (data.source === 'database' && data.places && data.places.length > 0) {
+      const hasCoords = data.places.filter(p => p.lat && p.lat !== 0 && p.lng && p.lng !== 0);
+
+      // Render reply text
+      result.innerHTML = `
+        <div style="
+          background:rgba(245,197,24,0.06);
+          border:1px solid rgba(245,197,24,0.2);
+          border-radius:16px;
+          padding:1.5rem 1.8rem;
+          margin-bottom:1.5rem;
+        ">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:1rem;">
+            <span style="font-size:1.4rem;">💎</span>
+            <div>
+              <div style="font-size:0.7rem;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--yellow);margin-bottom:2px;">From our local database</div>
+              <div style="font-size:1.1rem;font-weight:700;color:var(--white)">Hidden Gems of ${city}</div>
+            </div>
+          </div>
+          <div style="white-space:pre-wrap;line-height:1.8;font-size:0.92rem;color:#c8d8ce">${data.reply}</div>
+        </div>
+      `;
+
+      // Show map button if we have coordinates
+      if (hasCoords.length > 0) {
+        result.innerHTML += `
+          <div style="
+            background:var(--surface);
+            border:1px solid var(--border);
+            border-radius:14px;
+            padding:1.2rem 1.5rem;
+            display:flex;
+            align-items:center;
+            justify-content:space-between;
+            flex-wrap:wrap;
+            gap:12px;
+          ">
+            <div>
+              <div style="font-weight:700;font-size:0.95rem;color:var(--white);margin-bottom:3px;">
+                🗺️ See all ${hasCoords.length} places on the map
+              </div>
+              <div style="font-size:0.8rem;color:var(--muted);">
+                Interactive map with pins, routes, and details for each gem
+              </div>
+            </div>
+            <button onclick="showOnMap('${city}', ${JSON.stringify(hasCoords).replace(/\\/g,'\\\\').replace(/'/g,"\\'")})"
+              style="
+                background:var(--yellow);color:#0b1512;border:none;border-radius:10px;
+                padding:12px 24px;font-size:0.9rem;font-weight:700;cursor:pointer;
+                white-space:nowrap;flex-shrink:0;
+              ">
+              Open Map →
+            </button>
+          </div>
+        `;
+      }
+
+    } else {
+      // Gemini response
+      result.innerHTML = `
+        <div style="
+          background:var(--surface);
+          border:1px solid var(--border);
+          border-radius:16px;
+          padding:1.5rem 1.8rem;
+        ">
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:1rem;">
+            <span style="font-size:1.2rem;">🤖</span>
+            <div style="font-size:0.7rem;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--muted);">AI Local Insider</div>
+          </div>
+          <div style="white-space:pre-wrap;line-height:1.8;font-size:0.92rem;color:#c8d8ce">${data.reply}</div>
+        </div>
+      `;
+    }
+
+  } catch(e) {
+    console.error(e);
+    result.innerHTML = `<div style="color:#ef4444;padding:1rem;">Something went wrong. Please try again.</div>`;
+  }
+}
+
+function showOnMap(city, places) {
+  try {
+    localStorage.setItem('localscout_gems_places', JSON.stringify({
+      city,
+      places,
+      ts: Date.now()
+    }));
+  } catch(e) {
+    console.warn('localStorage unavailable:', e);
+  }
+  window.location.href = '/map?gems=1';
 }
 </script>
 {% endblock %}
