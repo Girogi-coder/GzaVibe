@@ -8,8 +8,8 @@
     <div class="hero-badge">✦ AI-Powered Travel Intelligence</div>
     <h1>Travel Smart.<br><span>Explore Deeper.</span></h1>
     <p>LocalScout uses real-time AI to help you stay safe, travel cheap, and discover the hidden soul of any city in the world.</p><div class="hero-cta">
-  <a href="{{ url_for('chat') }}"     class="btn btn-yellow">💬 Ask AI</a>
-  <a href="{{ url_for('map_view') }}" class="btn btn-outline" style="color:white;border-color:rgba(255,255,255,0.5)">🗺 Map Explorer</a>
+  <a href="{{ url_for('main.chat') }}"     class="btn btn-yellow">💬 Ask AI</a>
+  <a href="{{ url_for('main.map_view') }}" class="btn btn-outline" style="color:white;border-color:rgba(255,255,255,0.5)">🗺 Map Explorer</a>
 </div>
     <div class="hero-stats">
       <div class="stat-item"><div class="stat-num">195+</div><div class="stat-label">Countries covered</div></div>
@@ -51,7 +51,7 @@
           <div class="feature-icon">🧭</div>
           <h3>AI Travel Chat</h3>
           <p>Ask anything — "Is this street safe at night?", "Where do locals eat?", "How do I get from A to B cheaply?"</p>
-          <a href="{{ url_for('chat') }}" class="btn btn-outline">Open Chat</a>
+          <a href="{{ url_for('main.chat') }}" class="btn btn-outline">Open Chat</a>
         </div>
         <div class="feature-card">
           <div class="feature-icon">🗺️</div>
