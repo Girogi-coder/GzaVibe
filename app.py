@@ -2,7 +2,7 @@ import requests
 from flask import Flask, render_template, request, jsonify, session, redirect, url_for, flash, Response
 from flask_sqlalchemy import SQLAlchemy
 from werkzeug.security import generate_password_hash, check_password_hash
-from datetime import datetime
+from datetime import datetime, timedelta
 import google.genai as genai
 import io
 import os
@@ -12,16 +12,12 @@ from dotenv import load_dotenv
 import sendgrid
 from sendgrid.helpers.mail import Mail as SGMail
 import secrets
-from datetime import datetime, timedelta
 
 
 load_dotenv(dotenv_path=os.path.join(os.path.dirname(__file__), '.env'))
-print("MAIL USER:", os.getenv('MAIL_USERNAME'))
-print("KEY1 =", os.environ.get('GEMINI_KEY_1', 'NOT FOUND'))
-
 
 app = Flask(__name__)
-app.config['SECRET_KEY'] = 'localscout-secret-key-change-in-production'
+app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'change-me-in-production')
 app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///localscout.db'
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
@@ -30,19 +26,29 @@ db = SQLAlchemy(app)
 ELEVENLABS_API_KEY = os.getenv("ELEVENLABS_API_KEY", "")
 ELEVENLABS_VOICE_ID = "pNInz6obpgDQGcFmaJgB"
 
+PLAN_RANK = {'free': 0, 'premium': 1, 'premium_plus': 2}
+
+
+def has_plan(required: str) -> bool:
+    """Check if the logged-in user has at least the required plan."""
+    user_plan = session.get('plan', 'free')
+    return PLAN_RANK.get(user_plan, 0) >= PLAN_RANK.get(required, 0)
+
+
+# ── Models ────────────────────────────────────────────────────────────────────
 
 class Place(db.Model):
     __tablename__ = 'places'
 
-    id = db.Column(db.Integer, primary_key=True)
-    name = db.Column(db.String(200), nullable=False)
-    city = db.Column(db.String(100), nullable=False, index=True)
-    category = db.Column(db.String(100))
-    address = db.Column(db.String(300))
+    id          = db.Column(db.Integer, primary_key=True)
+    name        = db.Column(db.String(200), nullable=False)
+    city        = db.Column(db.String(100), nullable=False, index=True)
+    category    = db.Column(db.String(100))
+    address     = db.Column(db.String(300))
     description = db.Column(db.Text)
-    rating = db.Column(db.Float)
-    lat = db.Column(db.Float)
-    lng = db.Column(db.Float)
+    rating      = db.Column(db.Float)
+    lat         = db.Column(db.Float)
+    lng         = db.Column(db.Float)
 
     def to_dict(self):
         return {
@@ -58,20 +64,26 @@ class Place(db.Model):
         }
 
 
-# ── Models ────────────────────────────────────────────────────────────────────
-
 class User(db.Model):
     __tablename__ = 'users'
-    id          = db.Column(db.Integer, primary_key=True)
-    name        = db.Column(db.String(100), nullable=False)
-    email       = db.Column(db.String(150), unique=True, nullable=False)
-    password    = db.Column(db.String(200), nullable=False)
-    created_at  = db.Column(db.DateTime, default=datetime.utcnow)
-    chats       = db.relationship('ChatHistory', backref='user', lazy=True)
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(100), nullable=False)
+    email = db.Column(db.String(120), unique=True, nullable=False)
+    password = db.Column(db.String(255), nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    # ── Subscription fields (add these) ──────────────────────────────────────
+    plan = db.Column(db.String(20), default='free')
+    # values: 'free' | 'premium' | 'premium_plus'
+
+    plan_expires_at = db.Column(db.DateTime, nullable=True)
+    stripe_customer_id = db.Column(db.String(100), nullable=True)
+    stripe_subscription_id = db.Column(db.String(100), nullable=True)
+
 
 class PasswordResetToken(db.Model):
     id         = db.Column(db.Integer, primary_key=True)
-    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
+    user_id    = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
     token      = db.Column(db.String(100), unique=True, nullable=False)
     expires_at = db.Column(db.DateTime, nullable=False)
     used       = db.Column(db.Boolean, default=False)
@@ -85,33 +97,40 @@ class PasswordResetToken(db.Model):
 
 class ChatHistory(db.Model):
     __tablename__ = 'chat_history'
-    id      = db.Column(db.Integer, primary_key=True)
-    user_id = db.Column('user_id', db.Integer, db.ForeignKey('users.id'), nullable=False)
-    city    = db.Column(db.String(100))
-    role    = db.Column(db.String(10))
-    message = db.Column(db.Text, nullable=False)
-    page    = db.Column(db.String(50))
+
+    id        = db.Column(db.Integer, primary_key=True)
+    user_id   = db.Column('user_id', db.Integer, db.ForeignKey('users.id'), nullable=False)
+    city      = db.Column(db.String(100))
+    role      = db.Column(db.String(10))
+    message   = db.Column(db.Text, nullable=False)
+    page      = db.Column(db.String(50))
     timestamp = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+class Location(db.Model):
+    __tablename__ = 'locations'
+    __table_args__ = {'extend_existing': True}
+
+    id          = db.Column(db.Integer, primary_key=True)
+    name        = db.Column(db.String(120), nullable=False)
+    description = db.Column(db.Text)
+    history     = db.Column(db.Text)
+    latitude    = db.Column(db.Float, nullable=False)
+    longitude   = db.Column(db.Float, nullable=False)
+    category    = db.Column(db.String(80))
+    city        = db.Column(db.String(100), index=True)
+    created_at  = db.Column(db.DateTime, default=datetime.utcnow)
+    user_id     = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
+
 
 # ── Gemini key failover ────────────────────────────────────────────────────────
 
-GEMINI_KEYS = [
-    os.environ.get('GEMINI_KEY_1',  ''),
-    os.environ.get('GEMINI_KEY_2',  ''),
-    os.environ.get('GEMINI_KEY_3',  ''),
-    os.environ.get('GEMINI_KEY_4',  ''),
-    os.environ.get('GEMINI_KEY_5',  ''),
-    os.environ.get('GEMINI_KEY_6',  ''),
-    os.environ.get('GEMINI_KEY_7',  ''),
-    os.environ.get('GEMINI_KEY_8',  ''),
-    os.environ.get('GEMINI_KEY_9',  ''),
-    os.environ.get('GEMINI_KEY_10', ''),
-]
+GEMINI_KEYS = [v for k, v in os.environ.items() if k.startswith('GEMINI_KEY_') and v]
 
 def call_gemini(prompt: str) -> str:
+    if len(prompt) > 8000:
+        prompt = prompt[:8000]
     for key in GEMINI_KEYS:
-        if not key:
-            continue
         try:
             client = genai.Client(api_key=key)
             response = client.models.generate_content(
@@ -124,6 +143,43 @@ def call_gemini(prompt: str) -> str:
             continue
     return "All API keys exhausted or unavailable. Please try again later."
 
+
+# ── Helpers ───────────────────────────────────────────────────────────────────
+
+def get_city_places(city):
+    """Return list of place dicts for a city from the SQLite Location table."""
+    try:
+        results = Location.query.filter(Location.city.ilike(city)).all()
+    except Exception as e:
+        print(f'[get_city_places] DB query failed: {e}')
+        return []
+
+    places = []
+    for p in results:
+        places.append({
+            'name':     p.name,
+            'category': p.category,
+            'history':  p.history or p.description or '',
+            'lat':      float(p.latitude)  if p.latitude  is not None else 0.0,
+            'lng':      float(p.longitude) if p.longitude is not None else 0.0,
+        })
+    return places
+
+
+def check_local_db(place_name):
+    """Check SQLite Location table for a matching place."""
+    try:
+        result = Location.query.filter(
+            Location.name.ilike(f'%{place_name}%'),
+            Location.history.isnot(None)
+        ).first()
+        if result:
+            return {'name': result.name, 'category': result.category, 'history': result.history}
+    except Exception as e:
+        print(f'[check_local_db] Error: {e}')
+    return None
+
+
 # ── Auth decorator ─────────────────────────────────────────────────────────────
 
 def login_required(f):
@@ -134,6 +190,7 @@ def login_required(f):
         return f(*args, **kwargs)
     return decorated
 
+
 # ── Auth routes ────────────────────────────────────────────────────────────────
 
 @app.route('/')
@@ -141,6 +198,7 @@ def index():
     if 'user_id' in session:
         return redirect(url_for('home'))
     return redirect(url_for('login'))
+
 
 @app.route('/login', methods=['GET', 'POST'])
 def login():
@@ -151,9 +209,11 @@ def login():
         if user and check_password_hash(user.password, password):
             session['user_id']   = user.id
             session['user_name'] = user.name
+            session['plan'] = user.plan
             return redirect(url_for('home'))
         flash('Invalid email or password.', 'error')
     return render_template('login.html')
+
 
 @app.route('/register', methods=['GET', 'POST'])
 def register():
@@ -173,10 +233,12 @@ def register():
             return redirect(url_for('home'))
     return render_template('register.html')
 
+
 @app.route('/logout')
 def logout():
     session.clear()
     return redirect(url_for('login'))
+
 
 @app.route('/forgot-password', methods=['GET', 'POST'])
 def forgot_password():
@@ -235,7 +297,7 @@ def forgot_password():
 
             except Exception as e:
                 print(f'[SendGrid] Error: {e}')
-                flash(f'DEBUG ERROR: {str(e)}', 'error')
+                flash(f'Could not send reset email. Please try again later.', 'error')
 
         flash(success_msg, 'info')
         return redirect(url_for('forgot_password'))
@@ -273,22 +335,25 @@ def reset_password(token):
     return render_template('reset_password.html', token=token)
 
 
-# ── Main pages ────────────────────────────────────────────────────────────────
+# ── Page routes ───────────────────────────────────────────────────────────────
 
 @app.route('/home')
 @login_required
 def home():
     return render_template('home.html', name=session.get('user_name'))
 
+
 @app.route('/budget')
 @login_required
 def budget():
     return render_template('budget.html')
 
+
 @app.route('/gems')
 @login_required
 def gems():
     return render_template('gems.html')
+
 
 @app.route('/chat')
 @login_required
@@ -298,10 +363,18 @@ def chat():
     ).order_by(ChatHistory.timestamp.asc()).all()
     return render_template('chat.html', history=history)
 
+
 @app.route('/map')
 @login_required
 def map_view():
     return render_template('map.html')
+
+
+@app.route('/guide')
+@login_required
+def guide():
+    return render_template('guide.html')
+
 
 @app.route('/profile')
 @login_required
@@ -312,14 +385,15 @@ def profile():
     ).order_by(ChatHistory.timestamp.desc()).limit(50).all()
     return render_template('profile.html', user=user, chats=all_chats)
 
+
 # ── API endpoints ─────────────────────────────────────────────────────────────
 
 @app.route('/api/chat', methods=['POST'])
 @login_required
 def api_chat():
     data    = request.json
-    message = data.get('message', '').strip()
-    city    = data.get('city', 'unknown city')
+    message = data.get('message', '').strip()[:2000]
+    city    = data.get('city', 'unknown city').strip()[:100]
     if not message:
         return jsonify({'error': 'Empty message'}), 400
 
@@ -341,12 +415,11 @@ User question: {message}"""
     return jsonify({'reply': reply})
 
 
-
-
+@app.route('/api/budget', methods=['POST'])
 @login_required
 def api_budget():
     data   = request.json
-    city   = data.get('city', '').strip()
+    city   = data.get('city', '').strip()[:100]
     budget = data.get('budget', '50')
     days   = data.get('days', '1')
     if not city:
@@ -370,122 +443,21 @@ Be specific with actual place names, prices, and practical tips."""
 
     reply = call_gemini(prompt)
     db.session.add(ChatHistory(user_id=session['user_id'], city=city,
+                               role='user',      message=f'[BUDGET REQUEST] {days} days, ${budget}/day', page='budget'))
+    db.session.add(ChatHistory(user_id=session['user_id'], city=city,
                                role='assistant', message=reply, page='budget'))
     db.session.commit()
     return jsonify({'reply': reply})
-
-@app.route('/api/gems', methods=['POST'])
-@login_required
-def api_gems():
-    data = request.json
-    city = data.get('city', '').strip()
-    if not city:
-        return jsonify({'error': 'City required'}), 400
-
-    # Check if we have this city in our database
-    db_places = get_city_places(city)
-
-    if db_places:
-        # Format database places into a structured response
-        by_category = {}
-        for p in db_places:
-            cat = p['category'] or 'Other'
-            if cat not in by_category:
-                by_category[cat] = []
-            by_category[cat].append(p)
-
-        lines = [f"## 💎 Hidden Gems of {city}\n"]
-        lines.append("*These places are curated from our local database.*\n")
-
-        cat_emojis = {
-            'Historical': '🏛️',
-            'Nature': '🌿',
-            'Museum': '🏺',
-            'Landmark': '📍',
-            'Market': '🛍️',
-            'Culture': '🎭',
-            'Attraction': '🎡',
-        }
-
-        for cat, places in by_category.items():
-            emoji = cat_emojis.get(cat, '📌')
-            lines.append(f"\n### {emoji} {cat}\n")
-            for p in places:
-                lines.append(f"**{p['name']}**")
-                if p.get('history'):
-                    lines.append(p['history'] + "\n")
-                else:
-                    lines.append("A local gem worth visiting.\n")
-
-        lines.append("\n---\n*Want to know more about any of these places? Ask in the AI Chat!*")
-        reply = "\n".join(lines)
-
-        db.session.add(ChatHistory(
-            user_id=session['user_id'], city=city,
-            role='assistant', message=reply, page='gems'
-        ))
-        db.session.commit()
-        return jsonify({
-            'reply': reply,
-            'source': 'database',
-            'places': db_places
-        })
-
-    # Not in DB → fall back to Gemini
-    prompt = f"""You are a deeply knowledgeable local insider for LocalScout — not a tourist guide, but someone who has actually lived in {city} for years.
-
-    Your job is to reveal the kind of places and experiences that locals treasure but rarely share with outsiders. Avoid anything that appears on TripAdvisor's top 10 or in mainstream travel blogs.
-
-    For each recommendation, include:
-    - The exact name and neighborhood
-    - Why locals love it (not just what it is)
-    - The best time to go and what to order/do
-    - One insider tip that makes the visit better
-
-    Categories to cover:
-
-    🍵 HIDDEN CAFÉS & COFFEE SPOTS
-    Pick 2–3 spots with real character — hole-in-the-wall places, spots with a story, or cafés where creatives and locals actually hang out.
-
-    🍽️ UNDERRATED LOCAL RESTAURANTS
-    2–3 places serving authentic local cuisine that tourists walk past. Include a must-try dish and approximate price range.
-
-    🌅 SECRET VIEWPOINTS & SCENIC SPOTS
-    1–2 places with stunning views or atmosphere that aren't overrun with tourists. Explain exactly how to find them.
-
-    🛍️ LOCAL MARKETS & AUTHENTIC SHOPPING
-    1–2 markets or shops where you can find real local goods — not souvenirs made in China.
-
-    🎭 CULTURAL EXPERIENCES TOURISTS MISS
-    1–2 events, spaces, or traditions that give a genuine feel for local life (neighborhood festivals, community spaces, art collectives, etc.)
-
-    🌙 WHERE LOCALS ACTUALLY GO AT NIGHT
-    1–2 bars, spots, or evening activities that locals prefer over tourist nightlife strips.
-
-    🚗 NEARBY DAY TRIPS MOST TOURISTS SKIP
-    1 underrated destination within 1–2 hours that rewards the effort.
-
-    End with one short paragraph called "THE GOLDEN RULE" — the single most important piece of advice for experiencing {city} like a local.
-
-    Be specific. Be opinionated. If a place is worth going to, say why passionately. If there's a catch (cash only, hard to find, seasonal), mention it."""
-
-    reply = call_gemini(prompt)
-    db.session.add(ChatHistory(
-        user_id=session['user_id'], city=city,
-        role='assistant', message=reply, page='gems'
-    ))
-    db.session.commit()
-    return jsonify({'reply': reply, 'source': 'gemini'})
 
 
 @app.route('/api/budget_structured', methods=['POST'])
 @login_required
 def api_budget_structured():
-    data = request.json
-    city = data.get('city', '').strip()
+    data   = request.json
+    city   = data.get('city', '').strip()[:100]
     budget = data.get('budget', '50')
-    days = data.get('days', '3')
-    wake = data.get('wake', '08:00')
+    days   = data.get('days', '3')
+    wake   = data.get('wake', '08:00')
     prompt = data.get('prompt', '')
 
     if not city or not prompt:
@@ -494,29 +466,133 @@ def api_budget_structured():
     reply = call_gemini(prompt)
 
     db.session.add(ChatHistory(
-        user_id=session['user_id'],
-        city=city,
+        user_id=session['user_id'], city=city,
         role='user',
         message=f'[STRUCTURED BUDGET PLAN REQUEST] {days} days, ${budget}/day, wake {wake}',
         page='budget'
     ))
     db.session.add(ChatHistory(
-        user_id=session['user_id'],
-        city=city,
-        role='assistant',
-        message=reply,
-        page='budget'
+        user_id=session['user_id'], city=city,
+        role='assistant', message=reply, page='budget'
     ))
     db.session.commit()
-
     return jsonify({'reply': reply})
+
+@app.route('/api/gems', methods=['POST'])
+@login_required
+def api_gems():
+    data = request.json
+    city = data.get('city', '').strip()[:100]
+    if not city:
+        return jsonify({'error': 'City required'}), 400
+
+    db_places = get_city_places(city)
+
+    if db_places:
+        by_category = {}
+        for p in db_places:
+            cat = p['category'] or 'Other'
+            by_category.setdefault(cat, []).append(p)
+
+        cat_emojis = {
+            'Historical': '🏛️', 'Nature': '🌿', 'Museum': '🏺',
+            'Landmark': '📍', 'Market': '🛍️', 'Culture': '🎭', 'Attraction': '🎡',
+        }
+
+        lines = [f"## 💎 Hidden Gems of {city}\n",
+                 "*These places are curated from our local database.*\n"]
+        for cat, cat_places in by_category.items():
+            emoji = cat_emojis.get(cat, '📌')
+            lines.append(f"\n### {emoji} {cat}\n")
+            for p in cat_places:
+                lines.append(f"**{p['name']}**")
+                lines.append((p['history'] or 'A local gem worth visiting.') + "\n")
+        lines.append("\n---\n*Want to know more about any of these places? Ask in the AI Chat!*")
+        reply = "\n".join(lines)
+
+        db.session.add(ChatHistory(
+            user_id=session['user_id'], city=city,
+            role='assistant', message=reply, page='gems'
+        ))
+        db.session.commit()
+        return jsonify({'reply': reply, 'source': 'database', 'places': db_places})
+
+    # No DB data — ask Claude to generate a structured gem list as JSON
+    import json, re
+
+    prompt = f"""You are a local travel expert. Give me 8 hidden gems for "{city}" that tourists usually miss.
+Return ONLY a JSON array, no markdown, no extra text. Each item must have:
+- "name": place name (string)
+- "category": one of: Historical, Nature, Museum, Landmark, Market, Culture, Attraction, Café, Restaurant, Viewpoint, Nightlife, Park
+- "history": 2-3 sentence description of the place and why locals love it (string)
+
+Example:
+[{{"name":"Example Place","category":"Culture","history":"Description here."}}]"""
+
+    raw = call_gemini(prompt)
+    clean = re.sub(r'```json|```', '', raw).strip()
+
+    try:
+        places_ai = json.loads(clean)
+    except json.JSONDecodeError:
+        # If JSON parsing fails, fall back to the detailed Gemini text response
+        places_ai = None
+
+    if places_ai:
+        return jsonify({'source': 'ai', 'places': places_ai})
+
+    # Final fallback — detailed long-form AI text response
+    prompt_long = f"""You are a deeply knowledgeable local insider for LocalScout — not a tourist guide, but someone who has actually lived in {city} for years.
+
+Your job is to reveal the kind of places and experiences that locals treasure but rarely share with outsiders. Avoid anything that appears on TripAdvisor's top 10 or in mainstream travel blogs.
+
+For each recommendation, include:
+- The exact name and neighborhood
+- Why locals love it (not just what it is)
+- The best time to go and what to order/do
+- One insider tip that makes the visit better
+
+Categories to cover:
+
+🍵 HIDDEN CAFÉS & COFFEE SPOTS
+Pick 2–3 spots with real character — hole-in-the-wall places, spots with a story, or cafés where creatives and locals actually hang out.
+
+🍽️ UNDERRATED LOCAL RESTAURANTS
+2–3 places serving authentic local cuisine that tourists walk past. Include a must-try dish and approximate price range.
+
+🌅 SECRET VIEWPOINTS & SCENIC SPOTS
+1–2 places with stunning views or atmosphere that aren't overrun with tourists. Explain exactly how to find them.
+
+🛍️ LOCAL MARKETS & AUTHENTIC SHOPPING
+1–2 markets or shops where you can find real local goods — not souvenirs made in China.
+
+🎭 CULTURAL EXPERIENCES TOURISTS MISS
+1–2 events, spaces, or traditions that give a genuine feel for local life.
+
+🌙 WHERE LOCALS ACTUALLY GO AT NIGHT
+1–2 bars, spots, or evening activities that locals prefer over tourist nightlife strips.
+
+🚗 NEARBY DAY TRIPS MOST TOURISTS SKIP
+1 underrated destination within 1–2 hours that rewards the effort.
+
+End with one short paragraph called "THE GOLDEN RULE" — the single most important piece of advice for experiencing {city} like a local.
+
+Be specific. Be opinionated. If there's a catch (cash only, hard to find, seasonal), mention it."""
+
+    reply = call_gemini(prompt_long)
+    db.session.add(ChatHistory(
+        user_id=session['user_id'], city=city,
+        role='assistant', message=reply, page='gems'
+    ))
+    db.session.commit()
+    return jsonify({'reply': reply, 'source': 'gemini'})
 
 
 @app.route('/api/explore', methods=['POST'])
 @login_required
 def api_explore():
     data = request.json
-    city = data.get('city', '').strip()
+    city = data.get('city', '').strip()[:100]
     if not city:
         return jsonify({'error': 'City required'}), 400
 
@@ -537,18 +613,14 @@ Keep it engaging, practical, and inspiring."""
     reply = call_gemini(prompt)
     return jsonify({'reply': reply, 'city': city})
 
-@app.route('/guide')
-@login_required
-def guide():
-    return render_template('guide.html')
 
 @app.route('/api/guide', methods=['POST'])
 @login_required
 def api_guide():
     data    = request.json
-    city    = data.get('city', '').strip()
+    city    = data.get('city', '').strip()[:100]
     topic   = data.get('topic', '').strip()
-    message = data.get('message', '').strip()
+    message = data.get('message', '').strip()[:2000]
 
     if not city:
         return jsonify({'error': 'City required'}), 400
@@ -564,7 +636,7 @@ Cover:
 4. Best photo spots
 5. How to plan a sightseeing day efficiently
 
-Be specific, vivid, and practical. Use current knowledge where possible."""
+Be specific, vivid, and practical."""
 
     elif topic == 'culture':
         prompt = f"""You are LocalScout's expert city guide.
@@ -595,55 +667,29 @@ Cover:
 
 Make it engaging — like a great documentary, not a textbook."""
 
-
     elif message:
-
-        # Check local DB first
-
         db_result = check_local_db(message)
-
         if db_result:
             reply = f"📍 {db_result['name']} ({db_result['category']})\n\n{db_result['history']}"
-
-            db.session.add(ChatHistory(
-
-                user_id=session['user_id'], city=city,
-
-                role='user', message=message, page='guide'
-
-            ))
-
-            db.session.add(ChatHistory(
-
-                user_id=session['user_id'], city=city,
-
-                role='assistant', message=reply, page='guide'
-
-            ))
-
+            db.session.add(ChatHistory(user_id=session['user_id'], city=city,
+                                       role='user',      message=message, page='guide'))
+            db.session.add(ChatHistory(user_id=session['user_id'], city=city,
+                                       role='assistant', message=reply,   page='guide'))
             db.session.commit()
-
             return jsonify({'reply': reply, 'source': 'database'})
 
-        # Not in DB → ask Gemini
-
         prompt = f"""You are LocalScout, an expert AI city guide with deep knowledge of {city}.
+A traveler is asking you a question about this city. Answer thoroughly and helpfully.
 
-    A traveler is asking you a question about this city. Answer thoroughly and helpfully.
+City: {city}
+Question: {message}
 
-
-    City: {city}
-
-    Question: {message}
-
-
-    Be concise but complete. Use bullet points or sections where it helps clarity."""
+Be concise but complete. Use bullet points or sections where it helps clarity."""
 
     else:
         return jsonify({'error': 'Provide a topic or message'}), 400
 
     reply = call_gemini(prompt)
-
     db.session.add(ChatHistory(
         user_id=session['user_id'], city=city,
         role='user',
@@ -657,117 +703,63 @@ Make it engaging — like a great documentary, not a textbook."""
     db.session.commit()
     return jsonify({'reply': reply})
 
+
 @app.route('/api/locations', methods=['GET'])
+@login_required
 def api_locations():
-    """Return all DB locations as JSON for the map"""
-    import psycopg2
+    """Return all Location rows as JSON for the map."""
     try:
-        conn = psycopg2.connect(
-            dbname="localscout", user="postgres",
-            password=os.getenv("DB_PASSWORD"),
-            host="localhost", port="5432"
-        )
-        cur = conn.cursor()
-        cur.execute("""
-            SELECT name, category, history, latitude, longitude
-            FROM locations
-            WHERE latitude != 0.0 AND longitude != 0.0
-        """)
-        rows = cur.fetchall()
-        cur.close()
-        conn.close()
+        rows = Location.query.filter(
+            Location.latitude.isnot(None),
+            Location.longitude.isnot(None),
+            Location.latitude  != 0.0,
+            Location.longitude != 0.0,
+        ).all()
         places = [
             {
-                "name": r[0],
-                "category": r[1],
-                "history": r[2] or "",
-                "lat": r[3],
-                "lng": r[4]
+                'name':     r.name,
+                'category': r.category,
+                'history':  r.history or '',
+                'lat':      r.latitude,
+                'lng':      r.longitude,
             }
             for r in rows
         ]
-        return jsonify({"places": places, "city": "Kutaisi"})
+        return jsonify({'places': places})
     except Exception as e:
-        print(f"[api/locations] Error: {e}")
-        return jsonify({"places": [], "error": str(e)}), 500
-
-def check_local_db(place_name):
-    """Check PostgreSQL LocalScout DB for place info"""
-    try:
-        import psycopg2
-        conn = psycopg2.connect(
-            dbname="localscout",
-            user="postgres",
-            password=os.getenv("DB_PASSWORD"),
-            host="localhost",
-            port="5432"
-        )
-        cur = conn.cursor()
-        cur.execute("""
-            SELECT name, category, history 
-            FROM locations 
-            WHERE LOWER(name) LIKE LOWER(%s) AND history IS NOT NULL
-            LIMIT 1
-        """, (f'%{place_name}%',))
-        row = cur.fetchone()
-        cur.close()
-        conn.close()
-        if row:
-            return {"name": row[0], "category": row[1], "history": row[2]}
-    except Exception as e:
-        print(f"[LocalDB] Error: {e}")
-    return None
-
-def gems_debug():
-    city = request.args.get('city', 'Kutaisi')
-    places = get_city_places(city)
-    return jsonify({
-        'count': len(places),
-        'places': places[:3],  # first 3 only
-        'has_lat': any(p.get('lat') and p['lat'] != 0 for p in places),
-    })
+        print(f'[api/locations] Error: {e}')
+        return jsonify({'places': [], 'error': str(e)}), 500
 
 
+@app.route('/api/clear_history', methods=['POST'])
+@login_required
+def api_clear_history():
+    ChatHistory.query.filter_by(user_id=session['user_id']).delete()
+    db.session.commit()
+    return jsonify({'ok': True})
 
-def get_city_places(city):
-    """Return list of place dicts for a city."""
-    try:
-        # NOTE: Location has no 'city' column! See note below.
-        results = Location.query.filter(Location.city.ilike(city)).all()
-    except Exception as e:
-        print(f"DB query failed: {e}")
-        return []
 
-    if not results:
-        return []
+@app.route('/api/change_password', methods=['POST'])
+@login_required
+def api_change_password():
+    data = request.json
+    current = data.get('current_password', '')
+    new_pw = data.get('new_password', '')
 
-    places = []
-    for p in results:
-        places.append({
-            'name': p.name,
-            'category': p.category,
-            'history': getattr(p, 'history', None) or getattr(p, 'description', None),
-            'lat': float(p.latitude) if p.latitude is not None else 0.0,
-            'lng': float(p.longitude) if p.longitude is not None else 0.0,
-        })
+    if not current or not new_pw:
+        return jsonify({'error': 'Both fields are required.'}), 400
+    if len(new_pw) < 8:
+        return jsonify({'error': 'Password must be at least 8 characters.'}), 400
 
-    return places
+    user = User.query.get(session['user_id'])
+    if not check_password_hash(user.password, current):
+        return jsonify({'error': 'Current password is incorrect.'}), 403
 
-class Location(db.Model):
-    __tablename__ = 'locations'
-    __table_args__ = {'extend_existing': True}
+    user.password = generate_password_hash(new_pw)
+    db.session.commit()
+    return jsonify({'ok': True})
 
-    id = db.Column(db.Integer, primary_key=True)
-    name = db.Column(db.String(120), nullable=False)
-    description = db.Column(db.Text)
-    history = db.Column(db.Text)
-    latitude = db.Column(db.Float, nullable=False)
-    longitude = db.Column(db.Float, nullable=False)
-    category = db.Column(db.String(80))
-    city = db.Column(db.String(100), index=True)   # ← ADD THIS
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
-    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
 
 
 @app.route('/api/tts', methods=['POST'])
@@ -777,7 +769,6 @@ def tts():
     text = data.get('text', '').strip()
     if not text:
         return jsonify({'error': 'No text provided.'}), 400
-
     if len(text) > 2000:
         text = text[:2000]
 
@@ -785,20 +776,20 @@ def tts():
         try:
             url = f'https://api.elevenlabs.io/v1/text-to-speech/{ELEVENLABS_VOICE_ID}'
             headers = {
-                'xi-api-key': ELEVENLABS_API_KEY,
+                'xi-api-key':   ELEVENLABS_API_KEY,
                 'Content-Type': 'application/json'
             }
             payload = {
-                'text': text,
-                'model_id': 'eleven_multilingual_v2',
+                'text':           text,
+                'model_id':       'eleven_multilingual_v2',
                 'voice_settings': {'stability': 0.5, 'similarity_boost': 0.75}
             }
             resp = requests.post(url, json=payload, headers=headers, timeout=60)
             if resp.status_code == 200:
                 return Response(resp.content, mimetype='audio/mpeg')
-            print(f'ElevenLabs error: {resp.status_code} {resp.text}')
+            print(f'[ElevenLabs] error: {resp.status_code} {resp.text}')
         except Exception as e:
-            print(f'ElevenLabs exception: {e}')
+            print(f'[ElevenLabs] exception: {e}')
 
     try:
         tts_obj = gTTS(text=text, lang='en', slow=False)
@@ -807,8 +798,25 @@ def tts():
         buf.seek(0)
         return Response(buf.read(), mimetype='audio/mpeg')
     except Exception as e:
-        print(f'gTTS error: {e}')
-        return jsonify({'error': 'Text-to-speech failed. Check server logs.'}), 500
+        print(f'[gTTS] error: {e}')
+        return jsonify({'error': 'Text-to-speech failed.'}), 500
+
+@app.route('/pricing')
+@login_required
+def pricing():
+    return render_template('pricing.html')
+
+
+@app.route('/checkout')
+@login_required
+def checkout():
+    plan    = request.args.get('plan', 'premium')
+    billing = request.args.get('billing', 'monthly')
+    # TODO: integrate Stripe here
+    flash(f'Checkout coming soon for {plan} ({billing})', 'info')
+    return redirect(url_for('pricing'))
+
+
 
 # ── Init ──────────────────────────────────────────────────────────────────────
 
@@ -816,7 +824,5 @@ with app.app_context():
     db.create_all()
 
 if __name__ == '__main__':
-    with app.app_context():
-        db.create_all()
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port)

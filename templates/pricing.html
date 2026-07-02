@@ -1,0 +1,757 @@
+{% extends 'base.html' %}
+{% block title %}Plans & Pricing – LocalScout{% endblock %}
+
+{% block extra_css %}
+<style>
+/* ── Page shell ─────────────────────────────────────────────────── */
+.pricing-page {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 60px 20px 100px;
+}
+
+/* ── Hero ───────────────────────────────────────────────────────── */
+.pricing-hero {
+  text-align: center;
+  margin-bottom: 56px;
+}
+.pricing-eyebrow {
+  display: inline-block;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 2.5px;
+  text-transform: uppercase;
+  color: var(--ocean, #2563eb);
+  border: 1px solid rgba(37,99,235,.25);
+  background: rgba(37,99,235,.06);
+  padding: 4px 16px;
+  border-radius: 99px;
+  margin-bottom: 18px;
+}
+.pricing-hero h1 {
+  font-family: 'Playfair Display', serif;
+  font-size: 2.8rem;
+  font-weight: 900;
+  color: var(--dark, #1a1a1a);
+  line-height: 1.15;
+  margin-bottom: 14px;
+}
+.pricing-hero h1 span { color: var(--ocean, #2563eb); }
+.pricing-hero p {
+  color: var(--text-muted, #6b7280);
+  font-size: 1rem;
+  max-width: 480px;
+  margin: 0 auto 28px;
+  line-height: 1.6;
+}
+
+/* ── Toggle ─────────────────────────────────────────────────────── */
+.billing-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--sand, #f5f3ee);
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 99px;
+  padding: 6px 8px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--text-muted, #6b7280);
+}
+.billing-toggle span.active-label { color: var(--dark, #1a1a1a); font-weight: 700; }
+.toggle-switch {
+  position: relative;
+  width: 44px;
+  height: 24px;
+  cursor: pointer;
+}
+.toggle-switch input { opacity: 0; width: 0; height: 0; }
+.toggle-track {
+  position: absolute;
+  inset: 0;
+  background: var(--border-color, #d1d5db);
+  border-radius: 99px;
+  transition: background .2s;
+}
+.toggle-switch input:checked + .toggle-track { background: var(--ocean, #2563eb); }
+.toggle-thumb {
+  position: absolute;
+  top: 3px; left: 3px;
+  width: 18px; height: 18px;
+  background: #fff;
+  border-radius: 50%;
+  transition: transform .2s;
+  box-shadow: 0 1px 3px rgba(0,0,0,.2);
+}
+.toggle-switch input:checked ~ .toggle-thumb { transform: translateX(20px); }
+.save-badge {
+  background: #dcfce7;
+  color: #15803d;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 99px;
+  letter-spacing: .5px;
+}
+
+/* ── Cards grid ─────────────────────────────────────────────────── */
+.plans-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 24px;
+  margin-bottom: 60px;
+}
+
+.plan-card {
+  background: #fff;
+  border: 2px solid var(--border-color, #e5e7eb);
+  border-radius: 20px;
+  padding: 36px 30px 32px;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  transition: box-shadow .2s, transform .2s;
+}
+.plan-card:hover {
+  box-shadow: 0 8px 32px rgba(0,0,0,.08);
+  transform: translateY(-3px);
+}
+
+/* Featured — Premium Plus */
+.plan-card.featured {
+  border-color: var(--ocean, #2563eb);
+  box-shadow: 0 0 0 4px rgba(37,99,235,.08);
+}
+.plan-card.featured:hover {
+  box-shadow: 0 8px 32px rgba(37,99,235,.18), 0 0 0 4px rgba(37,99,235,.08);
+}
+
+.plan-badge {
+  position: absolute;
+  top: -14px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--ocean, #2563eb);
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  padding: 4px 16px;
+  border-radius: 99px;
+  white-space: nowrap;
+}
+
+.plan-icon { font-size: 2rem; margin-bottom: 14px; }
+.plan-name {
+  font-family: 'Playfair Display', serif;
+  font-size: 1.35rem;
+  font-weight: 700;
+  color: var(--dark, #1a1a1a);
+  margin-bottom: 6px;
+}
+.plan-tagline {
+  font-size: 0.83rem;
+  color: var(--text-muted, #6b7280);
+  margin-bottom: 24px;
+  line-height: 1.5;
+}
+
+.plan-price {
+  margin-bottom: 24px;
+}
+.plan-price .amount {
+  font-size: 2.6rem;
+  font-weight: 800;
+  color: var(--dark, #1a1a1a);
+  line-height: 1;
+  font-family: 'DM Sans', sans-serif;
+}
+.plan-price .currency {
+  font-size: 1.3rem;
+  font-weight: 700;
+  vertical-align: top;
+  margin-top: 6px;
+  display: inline-block;
+  color: var(--dark, #1a1a1a);
+}
+.plan-price .period {
+  font-size: 0.82rem;
+  color: var(--text-muted, #6b7280);
+  margin-top: 4px;
+}
+.plan-price .yearly-note {
+  font-size: 0.75rem;
+  color: #15803d;
+  font-weight: 600;
+  margin-top: 2px;
+}
+
+/* Features list */
+.plan-features {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 28px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+.plan-features li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 0.875rem;
+  color: var(--text, #374151);
+  line-height: 1.45;
+}
+.plan-features li .check {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.65rem;
+  margin-top: 1px;
+}
+.plan-features li .check.yes {
+  background: #dcfce7;
+  color: #15803d;
+}
+.plan-features li .check.no {
+  background: var(--sand, #f3f4f6);
+  color: #9ca3af;
+}
+.plan-features li.dimmed { color: var(--text-muted, #9ca3af); }
+
+.divider-line {
+  height: 1px;
+  background: var(--border-color, #e5e7eb);
+  margin: 16px 0;
+}
+
+/* CTA buttons */
+.plan-btn {
+  display: block;
+  width: 100%;
+  text-align: center;
+  padding: 13px 20px;
+  border-radius: 12px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+  border: none;
+  text-decoration: none;
+  transition: all .15s;
+}
+.plan-btn.free {
+  background: var(--sand, #f5f3ee);
+  color: var(--dark, #1a1a1a);
+  border: 1px solid var(--border-color, #e5e7eb);
+}
+.plan-btn.free:hover { background: #ece9e2; }
+
+.plan-btn.premium {
+  background: var(--dark, #1a1a1a);
+  color: #fff;
+}
+.plan-btn.premium:hover { background: #333; }
+
+.plan-btn.featured-btn {
+  background: var(--ocean, #2563eb);
+  color: #fff;
+  box-shadow: 0 4px 14px rgba(37,99,235,.35);
+}
+.plan-btn.featured-btn:hover {
+  background: #1d4ed8;
+  box-shadow: 0 6px 20px rgba(37,99,235,.4);
+}
+
+.plan-btn:disabled, .plan-btn.current {
+  opacity: .55;
+  cursor: default;
+  pointer-events: none;
+}
+
+/* ── Comparison table ───────────────────────────────────────────── */
+.compare-section {
+  margin-bottom: 60px;
+}
+.compare-section h2 {
+  font-family: 'Playfair Display', serif;
+  font-size: 1.6rem;
+  font-weight: 700;
+  color: var(--dark, #1a1a1a);
+  margin-bottom: 24px;
+  text-align: center;
+}
+.compare-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+.compare-table th {
+  padding: 12px 16px;
+  font-weight: 700;
+  color: var(--dark, #1a1a1a);
+  background: var(--sand, #f9f7f3);
+  border-bottom: 2px solid var(--border-color, #e5e7eb);
+  text-align: center;
+}
+.compare-table th:first-child { text-align: left; }
+.compare-table td {
+  padding: 13px 16px;
+  border-bottom: 1px solid var(--border-color, #e5e7eb);
+  text-align: center;
+  color: var(--text, #374151);
+}
+.compare-table td:first-child {
+  text-align: left;
+  font-weight: 500;
+  color: var(--dark, #1a1a1a);
+}
+.compare-table tr:last-child td { border-bottom: none; }
+.compare-table tr:hover td { background: var(--sand, #fafaf9); }
+.compare-table .col-featured { background: rgba(37,99,235,.04); }
+.tbl-check { color: #16a34a; font-size: 1rem; }
+.tbl-cross { color: #d1d5db; font-size: 1rem; }
+.tbl-val   { font-weight: 600; color: var(--dark, #1a1a1a); }
+
+/* ── FAQ ────────────────────────────────────────────────────────── */
+.faq-section { margin-bottom: 60px; }
+.faq-section h2 {
+  font-family: 'Playfair Display', serif;
+  font-size: 1.6rem;
+  font-weight: 700;
+  color: var(--dark, #1a1a1a);
+  margin-bottom: 24px;
+  text-align: center;
+}
+.faq-list { max-width: 680px; margin: 0 auto; display: flex; flex-direction: column; gap: 2px; }
+.faq-item {
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 10px;
+  overflow: hidden;
+  margin-bottom: 8px;
+}
+.faq-q {
+  width: 100%;
+  text-align: left;
+  background: #fff;
+  border: none;
+  padding: 16px 20px;
+  font-size: 0.93rem;
+  font-weight: 600;
+  color: var(--dark, #1a1a1a);
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  transition: background .15s;
+}
+.faq-q:hover { background: var(--sand, #f9f7f3); }
+.faq-icon { font-size: 1.1rem; color: var(--text-muted, #9ca3af); transition: transform .2s; flex-shrink: 0; }
+.faq-item.open .faq-icon { transform: rotate(45deg); }
+.faq-a {
+  display: none;
+  padding: 0 20px 16px;
+  font-size: 0.875rem;
+  color: var(--text-muted, #6b7280);
+  line-height: 1.7;
+  background: #fff;
+}
+.faq-item.open .faq-a { display: block; }
+
+/* ── Bottom CTA ─────────────────────────────────────────────────── */
+.pricing-cta {
+  background: linear-gradient(135deg, var(--dark, #1a1a1a) 0%, #1e3a5f 100%);
+  border-radius: 20px;
+  padding: 52px 40px;
+  text-align: center;
+  color: #fff;
+}
+.pricing-cta h2 {
+  font-family: 'Playfair Display', serif;
+  font-size: 2rem;
+  font-weight: 900;
+  margin-bottom: 12px;
+}
+.pricing-cta p {
+  color: rgba(255,255,255,.7);
+  font-size: 0.95rem;
+  margin-bottom: 28px;
+  max-width: 420px;
+  margin-left: auto;
+  margin-right: auto;
+}
+.cta-btns { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+.cta-btn-primary {
+  background: var(--ocean, #2563eb);
+  color: #fff;
+  padding: 13px 28px;
+  border-radius: 12px;
+  font-weight: 700;
+  font-size: 0.93rem;
+  text-decoration: none;
+  border: none;
+  cursor: pointer;
+  transition: background .15s;
+}
+.cta-btn-primary:hover { background: #1d4ed8; }
+.cta-btn-secondary {
+  background: rgba(255,255,255,.1);
+  color: #fff;
+  padding: 13px 28px;
+  border-radius: 12px;
+  font-weight: 600;
+  font-size: 0.93rem;
+  text-decoration: none;
+  border: 1px solid rgba(255,255,255,.2);
+  cursor: pointer;
+  transition: background .15s;
+}
+.cta-btn-secondary:hover { background: rgba(255,255,255,.18); }
+
+/* ── Responsive ─────────────────────────────────────────────────── */
+@media (max-width: 768px) {
+  .plans-grid { grid-template-columns: 1fr; max-width: 420px; margin-left: auto; margin-right: auto; }
+  .pricing-hero h1 { font-size: 2rem; }
+  .compare-table { font-size: 0.78rem; }
+  .compare-table th, .compare-table td { padding: 10px 8px; }
+  .pricing-cta { padding: 36px 20px; }
+  .pricing-cta h2 { font-size: 1.5rem; }
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="pricing-page">
+
+  <!-- Hero -->
+  <div class="pricing-hero">
+    <div class="pricing-eyebrow">✦ Plans & Pricing</div>
+    <h1>Travel Smarter.<br><span>Pay Less.</span></h1>
+    <p>Start free. Upgrade when you need more — no hidden fees, cancel anytime.</p>
+
+    <!-- Billing toggle -->
+    <div class="billing-toggle">
+      <span id="label-monthly" class="active-label">Monthly</span>
+      <label class="toggle-switch">
+        <input type="checkbox" id="billing-toggle" onchange="toggleBilling()"/>
+        <div class="toggle-track"></div>
+        <div class="toggle-thumb"></div>
+      </label>
+      <span id="label-yearly">Yearly</span>
+      <span class="save-badge">Save 25%</span>
+    </div>
+  </div>
+
+  <!-- Plans grid -->
+  <div class="plans-grid">
+
+    <!-- Free -->
+    <div class="plan-card">
+      <div class="plan-icon">🌍</div>
+      <div class="plan-name">Free</div>
+      <div class="plan-tagline">Everything you need to get started exploring any city.</div>
+      <div class="plan-price">
+        <span class="currency">$</span><span class="amount">0</span>
+        <div class="period">forever free</div>
+      </div>
+      <ul class="plan-features">
+        <li><span class="check yes">✓</span> AI City Guide</li>
+        <li><span class="check yes">✓</span> Budget Planner</li>
+        <li><span class="check yes">✓</span> Hidden Gems (5 cities)</li>
+        <li><span class="check yes">✓</span> AI Chat — 20 messages/day</li>
+        <li><span class="check yes">✓</span> Interactive Map</li>
+        <li class="dimmed"><span class="check no">✕</span> Offline access</li>
+        <li class="dimmed"><span class="check no">✕</span> Voice TTS on all pages</li>
+        <li class="dimmed"><span class="check no">✕</span> Priority AI responses</li>
+        <li class="dimmed"><span class="check no">✕</span> Trip itinerary export</li>
+        <li class="dimmed"><span class="check no">✕</span> Personal travel history</li>
+      </ul>
+      {% if session.plan == 'free' or not session.plan %}
+        <button class="plan-btn free current" disabled>Current Plan</button>
+      {% else %}
+        <a href="{{ url_for('downgrade') }}" class="plan-btn free">Switch to Free</a>
+      {% endif %}
+    </div>
+
+    <!-- Premium Plus (featured) -->
+    <div class="plan-card featured">
+      <div class="plan-badge">⭐ Most Popular</div>
+      <div class="plan-icon">💎</div>
+      <div class="plan-name">Premium Plus</div>
+      <div class="plan-tagline">The full LocalScout experience — unlimited, offline, and powerful.</div>
+      <div class="plan-price">
+        <span class="currency">$</span><span class="amount" id="price-plus">12</span>
+        <div class="period" id="period-plus">per month</div>
+        <div class="yearly-note" id="note-plus" style="display:none;">Billed $108/year — save $36</div>
+      </div>
+      <ul class="plan-features">
+        <li><span class="check yes">✓</span> Everything in Premium</li>
+        <li><span class="check yes">✓</span> <strong>Unlimited</strong> AI Chat messages</li>
+        <li><span class="check yes">✓</span> Offline city packs</li>
+        <li><span class="check yes">✓</span> Voice TTS on every page</li>
+        <li><span class="check yes">✓</span> Priority AI (faster responses)</li>
+        <li><span class="check yes">✓</span> Trip itinerary PDF export</li>
+        <li><span class="check yes">✓</span> Full travel history & notes</li>
+        <li><span class="check yes">✓</span> Hidden Gems — all cities</li>
+        <li><span class="check yes">✓</span> Early access to new features</li>
+        <li><span class="check yes">✓</span> Priority support</li>
+      </ul>
+      {% if session.plan == 'premium_plus' %}
+        <button class="plan-btn featured-btn current" disabled>Current Plan</button>
+      {% else %}
+        <a href="{{ url_for('checkout', plan='premium_plus') }}" class="plan-btn featured-btn" id="btn-plus">
+          Get Premium Plus
+        </a>
+      {% endif %}
+    </div>
+
+    <!-- Premium -->
+    <div class="plan-card">
+      <div class="plan-icon">🚀</div>
+      <div class="plan-name">Premium</div>
+      <div class="plan-tagline">More messages, more cities, more power for frequent travellers.</div>
+      <div class="plan-price">
+        <span class="currency">$</span><span class="amount" id="price-premium">6</span>
+        <div class="period" id="period-premium">per month</div>
+        <div class="yearly-note" id="note-premium" style="display:none;">Billed $54/year — save $18</div>
+      </div>
+      <ul class="plan-features">
+        <li><span class="check yes">✓</span> Everything in Free</li>
+        <li><span class="check yes">✓</span> AI Chat — 200 messages/day</li>
+        <li><span class="check yes">✓</span> Hidden Gems — all cities</li>
+        <li><span class="check yes">✓</span> Voice TTS in Guide & Chat</li>
+        <li><span class="check yes">✓</span> Save favourite places</li>
+        <li><span class="check yes">✓</span> Multi-city trip planning</li>
+        <li class="dimmed"><span class="check no">✕</span> Offline access</li>
+        <li class="dimmed"><span class="check no">✕</span> Priority AI responses</li>
+        <li class="dimmed"><span class="check no">✕</span> Itinerary PDF export</li>
+        <li class="dimmed"><span class="check no">✕</span> Full travel history</li>
+      </ul>
+      {% if session.plan == 'premium' %}
+        <button class="plan-btn premium current" disabled>Current Plan</button>
+      {% else %}
+        <a href="{{ url_for('checkout', plan='premium') }}" class="plan-btn premium" id="btn-premium">
+          Get Premium
+        </a>
+      {% endif %}
+    </div>
+
+  </div>
+
+  <!-- Comparison table -->
+  <div class="compare-section">
+    <h2>Full Feature Comparison</h2>
+    <table class="compare-table">
+      <thead>
+        <tr>
+          <th>Feature</th>
+          <th>Free</th>
+          <th>Premium</th>
+          <th class="col-featured">Premium Plus</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>AI City Guide</td>
+          <td><span class="tbl-check">✓</span></td>
+          <td><span class="tbl-check">✓</span></td>
+          <td class="col-featured"><span class="tbl-check">✓</span></td>
+        </tr>
+        <tr>
+          <td>Budget Planner</td>
+          <td><span class="tbl-check">✓</span></td>
+          <td><span class="tbl-check">✓</span></td>
+          <td class="col-featured"><span class="tbl-check">✓</span></td>
+        </tr>
+        <tr>
+          <td>Interactive Map</td>
+          <td><span class="tbl-check">✓</span></td>
+          <td><span class="tbl-check">✓</span></td>
+          <td class="col-featured"><span class="tbl-check">✓</span></td>
+        </tr>
+        <tr>
+          <td>Hidden Gems cities</td>
+          <td><span class="tbl-val">5</span></td>
+          <td><span class="tbl-val">All</span></td>
+          <td class="col-featured"><span class="tbl-val">All</span></td>
+        </tr>
+        <tr>
+          <td>AI Chat messages/day</td>
+          <td><span class="tbl-val">20</span></td>
+          <td><span class="tbl-val">200</span></td>
+          <td class="col-featured"><span class="tbl-val">Unlimited</span></td>
+        </tr>
+        <tr>
+          <td>Voice TTS</td>
+          <td><span class="tbl-cross">✕</span></td>
+          <td><span class="tbl-val">Guide & Chat</span></td>
+          <td class="col-featured"><span class="tbl-val">All pages</span></td>
+        </tr>
+        <tr>
+          <td>Save favourite places</td>
+          <td><span class="tbl-cross">✕</span></td>
+          <td><span class="tbl-check">✓</span></td>
+          <td class="col-featured"><span class="tbl-check">✓</span></td>
+        </tr>
+        <tr>
+          <td>Multi-city trip planning</td>
+          <td><span class="tbl-cross">✕</span></td>
+          <td><span class="tbl-check">✓</span></td>
+          <td class="col-featured"><span class="tbl-check">✓</span></td>
+        </tr>
+        <tr>
+          <td>Offline city packs</td>
+          <td><span class="tbl-cross">✕</span></td>
+          <td><span class="tbl-cross">✕</span></td>
+          <td class="col-featured"><span class="tbl-check">✓</span></td>
+        </tr>
+        <tr>
+          <td>Priority AI responses</td>
+          <td><span class="tbl-cross">✕</span></td>
+          <td><span class="tbl-cross">✕</span></td>
+          <td class="col-featured"><span class="tbl-check">✓</span></td>
+        </tr>
+        <tr>
+          <td>Trip itinerary PDF export</td>
+          <td><span class="tbl-cross">✕</span></td>
+          <td><span class="tbl-cross">✕</span></td>
+          <td class="col-featured"><span class="tbl-check">✓</span></td>
+        </tr>
+        <tr>
+          <td>Full travel history & notes</td>
+          <td><span class="tbl-cross">✕</span></td>
+          <td><span class="tbl-cross">✕</span></td>
+          <td class="col-featured"><span class="tbl-check">✓</span></td>
+        </tr>
+        <tr>
+          <td>Early access to new features</td>
+          <td><span class="tbl-cross">✕</span></td>
+          <td><span class="tbl-cross">✕</span></td>
+          <td class="col-featured"><span class="tbl-check">✓</span></td>
+        </tr>
+        <tr>
+          <td>Support</td>
+          <td>Community</td>
+          <td>Email</td>
+          <td class="col-featured"><span class="tbl-val">Priority</span></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- FAQ -->
+  <div class="faq-section">
+    <h2>Frequently Asked Questions</h2>
+    <div class="faq-list">
+
+      <div class="faq-item">
+        <button class="faq-q" onclick="toggleFaq(this)">
+          Can I cancel anytime?
+          <span class="faq-icon">+</span>
+        </button>
+        <div class="faq-a">Yes — cancel anytime from your Profile page. You keep your plan until the end of the billing period, then drop to Free automatically. No questions asked.</div>
+      </div>
+
+      <div class="faq-item">
+        <button class="faq-q" onclick="toggleFaq(this)">
+          What happens to my data if I downgrade?
+          <span class="faq-icon">+</span>
+        </button>
+        <div class="faq-a">Your chat history and saved places are preserved. You'll just lose access to premium features like offline packs and PDF exports. Nothing is deleted.</div>
+      </div>
+
+      <div class="faq-item">
+        <button class="faq-q" onclick="toggleFaq(this)">
+          Is yearly billing charged upfront?
+          <span class="faq-icon">+</span>
+        </button>
+        <div class="faq-a">Yes, the full year is charged at once. You save 25% compared to paying monthly. You can switch back to monthly at renewal time.</div>
+      </div>
+
+      <div class="faq-item">
+        <button class="faq-q" onclick="toggleFaq(this)">
+          Can I upgrade from Premium to Premium Plus later?
+          <span class="faq-icon">+</span>
+        </button>
+        <div class="faq-a">Absolutely. Upgrade anytime from your Profile or this page — you'll only be charged the difference for the remaining billing period.</div>
+      </div>
+
+      <div class="faq-item">
+        <button class="faq-q" onclick="toggleFaq(this)">
+          What payment methods do you accept?
+          <span class="faq-icon">+</span>
+        </button>
+        <div class="faq-a">We accept all major credit and debit cards (Visa, Mastercard, Amex) via Stripe. No PayPal at this time.</div>
+      </div>
+
+      <div class="faq-item">
+        <button class="faq-q" onclick="toggleFaq(this)">
+          What does "offline city packs" mean?
+          <span class="faq-icon">+</span>
+        </button>
+        <div class="faq-a">Premium Plus lets you download a city's guide, gems, and map data to your device so it works without internet — useful when roaming abroad or in areas with poor signal.</div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Bottom CTA -->
+  <div class="pricing-cta">
+    <h2>Ready to explore smarter?</h2>
+    <p>Join thousands of travellers using LocalScout to discover cities like a local.</p>
+    <div class="cta-btns">
+      <a href="{{ url_for('checkout', plan='premium_plus') }}" class="cta-btn-primary">Start with Premium Plus</a>
+      <a href="{{ url_for('checkout', plan='premium') }}" class="cta-btn-secondary">Try Premium — $6/mo</a>
+    </div>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let isYearly = false;
+
+const prices = {
+  premium:      { monthly: 6,  yearly: 4  },
+  premium_plus: { monthly: 12, yearly: 9  },
+};
+
+function toggleBilling() {
+  isYearly = document.getElementById('billing-toggle').checked;
+
+  // Labels
+  document.getElementById('label-monthly').classList.toggle('active-label', !isYearly);
+  document.getElementById('label-yearly').classList.toggle('active-label',  isYearly);
+
+  // Premium
+  document.getElementById('price-premium').textContent  = isYearly ? prices.premium.yearly      : prices.premium.monthly;
+  document.getElementById('period-premium').textContent = isYearly ? 'per month, billed yearly' : 'per month';
+  document.getElementById('note-premium').style.display = isYearly ? 'block' : 'none';
+
+  // Premium Plus
+  document.getElementById('price-plus').textContent  = isYearly ? prices.premium_plus.yearly      : prices.premium_plus.monthly;
+  document.getElementById('period-plus').textContent = isYearly ? 'per month, billed yearly'       : 'per month';
+  document.getElementById('note-plus').style.display = isYearly ? 'block' : 'none';
+
+  // Update checkout links with billing period
+  const period = isYearly ? 'yearly' : 'monthly';
+  const btnPremium = document.getElementById('btn-premium');
+  const btnPlus    = document.getElementById('btn-plus');
+  if (btnPremium) btnPremium.href = `/checkout?plan=premium&billing=${period}`;
+  if (btnPlus)    btnPlus.href    = `/checkout?plan=premium_plus&billing=${period}`;
+}
+
+function toggleFaq(btn) {
+  const item = btn.closest('.faq-item');
+  item.classList.toggle('open');
+}
+</script>
+{% endblock %}
