@@ -8,3 +8,4 @@ gunicorn
 gtts
 sendgrid
 Flask-Migrate
+psycopg2-binary
