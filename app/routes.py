@@ -1,4 +1,4 @@
-from flask import Blueprint, jsonify
+from flask import Blueprint, jsonify, render_template
 import requests
 from app import db
 
@@ -28,7 +28,8 @@ def search_online(place_name):
 
 @main.route('/')
 def index():
-    return 'LocalScout is running!'
+    return render_template('home.html')
+
 
 @main.route('/place/<string:name>', methods=['GET'])
 def get_place(name):
