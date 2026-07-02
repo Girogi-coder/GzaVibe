@@ -336,7 +336,6 @@ def reset_password(token):
 
 
 # ── Page routes ───────────────────────────────────────────────────────────────
-
 @app.route('/home')
 @login_required
 def home():

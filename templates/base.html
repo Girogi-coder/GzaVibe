@@ -19,11 +19,11 @@
     <span class="logo-text">LocalScout</span>
   </a>
   <div class="nav-links">
-    <a href="{{ url_for('main.home') }}"    class="nav-link {% if request.endpoint=='home'    %}active{% endif %}">Home</a>
-    <a href="{{ url_for('main.budget') }}"  class="nav-link {% if request.endpoint=='budget'  %}active{% endif %}">Budget</a>
-    <a href="{{ url_for('main.gems') }}"    class="nav-link {% if request.endpoint=='gems'    %}active{% endif %}">Hidden Gems</a>
-    <a href="{{ url_for('main.chat') }}"    class="nav-link {% if request.endpoint=='chat'    %}active{% endif %}">AI Chat</a>
-    <a href="{{ url_for('main.guide') }}"    class="nav-link {% if request.endpoint=='guide'  %}active{% endif %}">Guide</a>
+    <a href="{{ url_for('home') }}"    class="nav-link {% if request.endpoint=='home'    %}active{% endif %}">Home</a>
+    <a href="{{ url_for('budget') }}"  class="nav-link {% if request.endpoint=='budget'  %}active{% endif %}">Budget</a>
+    <a href="{{ url_for('gems') }}"    class="nav-link {% if request.endpoint=='gems'    %}active{% endif %}">Hidden Gems</a>
+    <a href="{{ url_for('chat') }}"    class="nav-link {% if request.endpoint=='chat'    %}active{% endif %}">AI Chat</a>
+    <a href="{{ url_for('guide') }}"    class="nav-link {% if request.endpoint=='guide'  %}active{% endif %}">Guide</a>
   </div>
   <div class="nav-right">
     <a href="{{ url_for('profile') }}" class="nav-profile">
@@ -35,13 +35,13 @@
   <button class="nav-hamburger" onclick="toggleMenu()">☰</button>
 </nav>
 <div class="nav-mobile-menu" id="mobileMenu">
-  <a href="{{ url_for('main.home') }}"    onclick="toggleMenu()">Home</a>
-  <a href="{{ url_for('main.budget') }}"  onclick="toggleMenu()">Budget</a>
-  <a href="{{ url_for('main.gems') }}"    onclick="toggleMenu()">Hidden Gems</a>
-  <a href="{{ url_for('main.chat') }}"    onclick="toggleMenu()">AI Chat</a>
-  <a href="{{ url_for('main.profile') }}" onclick="toggleMenu()">Profile</a>
-  <a href="{{ url_for('main.logout') }}"  onclick="toggleMenu()">Logout</a>
-  <a href="{{ url_for('main.map_view') }}"  onclick="toggleMenu()">Map</a>
+  <a href="{{ url_for('home') }}"    onclick="toggleMenu()">Home</a>
+  <a href="{{ url_for('budget') }}"  onclick="toggleMenu()">Budget</a>
+  <a href="{{ url_for('gems') }}"    onclick="toggleMenu()">Hidden Gems</a>
+  <a href="{{ url_for('chat') }}"    onclick="toggleMenu()">AI Chat</a>
+  <a href="{{ url_for('profile') }}" onclick="toggleMenu()">Profile</a>
+  <a href="{{ url_for('logout') }}"  onclick="toggleMenu()">Logout</a>
+  <a href="{{ url_for('map_view') }}"  onclick="toggleMenu()">Map</a>
 </div>
 {% endif %}
 
