@@ -7,3 +7,4 @@ python-dotenv
 gunicorn
 gtts
 sendgrid
+Flask-Migrate
