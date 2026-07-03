@@ -8,4 +8,5 @@ gunicorn
 gtts
 sendgrid
 Flask-Migrate
-psycopg2-binarygoogle-genai==2.10.0
+psycopg2-binary
+google-genai==2.10.0
