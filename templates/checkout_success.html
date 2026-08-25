@@ -1,0 +1,144 @@
+{% extends 'base.html' %}
+{% block title %}Payment Successful – GzaVibe{% endblock %}
+
+{% block extra_css %}
+<style>
+.success-page {
+  min-height: 80vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 20px;
+}
+.success-card {
+  background: #fff;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 20px;
+  padding: 52px 44px;
+  max-width: 480px;
+  width: 100%;
+  text-align: center;
+  box-shadow: 0 4px 24px rgba(0,0,0,.07);
+}
+.success-icon {
+  font-size: 3.5rem;
+  margin-bottom: 20px;
+}
+.success-card h1 {
+  font-family: 'Playfair Display', serif;
+  font-size: 1.8rem;
+  font-weight: 900;
+  color: var(--dark, #1a1a1a);
+  margin-bottom: 10px;
+}
+.success-card p {
+  color: var(--text-muted, #6b7280);
+  font-size: 0.95rem;
+  line-height: 1.6;
+  margin-bottom: 28px;
+}
+.success-plan-badge {
+  display: inline-block;
+  background: rgba(37,99,235,.08);
+  border: 1px solid rgba(37,99,235,.2);
+  color: var(--ocean, #2563eb);
+  font-weight: 700;
+  font-size: 0.85rem;
+  padding: 6px 18px;
+  border-radius: 99px;
+  margin-bottom: 28px;
+}
+.success-features {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 32px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.success-features li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.88rem;
+  color: var(--text, #374151);
+}
+.success-features li::before {
+  content: '✓';
+  width: 20px;
+  height: 20px;
+  background: #dcfce7;
+  color: #15803d;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.7rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.success-btns {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.success-btns a {
+  display: block;
+  padding: 13px 20px;
+  border-radius: 12px;
+  font-weight: 700;
+  font-size: 0.93rem;
+  text-decoration: none;
+  transition: all .15s;
+}
+.btn-go { background: var(--ocean, #2563eb); color: #fff; }
+.btn-go:hover { background: #1d4ed8; }
+.btn-secondary { background: var(--sand, #f5f3ee); color: var(--dark, #1a1a1a); border: 1px solid var(--border-color, #e5e7eb); }
+.btn-secondary:hover { background: #ece9e2; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="success-page">
+  <div class="success-card">
+
+    <div class="success-icon">🎉</div>
+
+    <h1>You're all set!</h1>
+
+    <div class="success-plan-badge">
+      {% if plan == 'premium_plus' %}💎 Premium Plus{% else %}🚀 Premium{% endif %}
+      · {{ billing|capitalize }}
+    </div>
+
+    <p>Your payment was successful. Your account has been upgraded and all features are unlocked right now.</p>
+
+    {% if plan == 'premium_plus' %}
+    <ul class="success-features">
+      <li>Unlimited AI Chat messages</li>
+      <li>Hidden Gems for every city</li>
+      <li>Voice TTS on all pages</li>
+      <li>Priority AI responses</li>
+      <li>Trip itinerary PDF export</li>
+      <li>Full travel history & notes</li>
+      <li>Early access to new features</li>
+    </ul>
+    {% else %}
+    <ul class="success-features">
+      <li>200 AI Chat messages per day</li>
+      <li>Hidden Gems for all cities</li>
+      <li>Voice TTS in Guide & Chat</li>
+      <li>Save favourite places</li>
+      <li>Multi-city trip planning</li>
+    </ul>
+    {% endif %}
+
+    <div class="success-btns">
+      <a href="{{ url_for('home') }}" class="btn-go">Start Exploring →</a>
+      <a href="{{ url_for('profile') }}" class="btn-secondary">View My Profile</a>
+    </div>
+
+  </div>
+</div>
+{% endblock %}

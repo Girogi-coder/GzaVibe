@@ -4,7 +4,7 @@ load_dotenv()
 
 import psycopg2
 conn = psycopg2.connect(
-    dbname="localscout",
+    dbname="GzaVibe",
     user="postgres",
     password=os.getenv("DB_PASSWORD"),
     host="localhost",

@@ -1,5 +1,5 @@
 import requests
-from flask import Flask, render_template, request, jsonify, session, redirect, url_for, flash, Response
+from flask import Flask, render_template, request, jsonify, session, redirect, url_for, flash,  Response, stream_with_context
 from flask_sqlalchemy import SQLAlchemy
 from werkzeug.security import generate_password_hash, check_password_hash
 from datetime import datetime, timedelta
@@ -16,9 +16,10 @@ import secrets
 
 load_dotenv(dotenv_path=os.path.join(os.path.dirname(__file__), '.env'))
 
+
 app = Flask(__name__)
 app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'change-me-in-production')
-app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///localscout.db'
+app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///GzaVibe.db'
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
 db = SQLAlchemy(app)
@@ -33,6 +34,19 @@ def has_plan(required: str) -> bool:
     """Check if the logged-in user has at least the required plan."""
     user_plan = session.get('plan', 'free')
     return PLAN_RANK.get(user_plan, 0) >= PLAN_RANK.get(required, 0)
+
+
+
+@app.context_processor
+def inject_cache_buster():
+    def versioned_static(filename):
+        filepath = os.path.join(app.static_folder, filename)
+        try:
+            v = int(os.path.getmtime(filepath))
+        except OSError:
+            v = 0
+        return url_for('static', filename=filename) + f'?v={v}'
+    return dict(versioned_static=versioned_static)
 
 
 # ── Models ────────────────────────────────────────────────────────────────────
@@ -123,11 +137,97 @@ class Location(db.Model):
     user_id     = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
 
 
+class Settlement(db.Model):
+    __tablename__ = 'settlements'
+
+    id         = db.Column(db.Integer, primary_key=True)
+    name       = db.Column(db.String(150), nullable=False, index=True)
+    type       = db.Column(db.String(20), nullable=False)  # 'village' | 'town' | 'city'
+    region     = db.Column(db.String(150))
+    country    = db.Column(db.String(100), default='Georgia')
+    latitude   = db.Column(db.Float)
+    longitude  = db.Column(db.Float)
+    population = db.Column(db.Integer)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    gems = db.relationship('HiddenGem', backref='settlement', cascade='all, delete-orphan')
+
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'name': self.name,
+            'type': self.type,
+            'region': self.region,
+            'country': self.country,
+            'latitude': self.latitude,
+            'longitude': self.longitude,
+            'population': self.population,
+        }
+
+
+class HiddenGem(db.Model):
+    __tablename__ = 'hidden_gems'
+
+    id            = db.Column(db.Integer, primary_key=True)
+    settlement_id = db.Column(db.Integer, db.ForeignKey('settlements.id'), nullable=False, index=True)
+    name          = db.Column(db.String(200), nullable=False)
+    category      = db.Column(db.String(100), index=True)
+    description   = db.Column(db.Text)
+    history       = db.Column(db.Text)
+    latitude      = db.Column(db.Float)
+    longitude     = db.Column(db.Float)
+    rating        = db.Column(db.Numeric(2, 1))
+    image_url     = db.Column(db.String(500))
+    created_at    = db.Column(db.DateTime, default=datetime.utcnow)
+
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'settlement_id': self.settlement_id,
+            'name': self.name,
+            'category': self.category,
+            'description': self.description,
+            'history': self.history,
+            'latitude': self.latitude,
+            'longitude': self.longitude,
+            'rating': float(self.rating) if self.rating is not None else None,
+            'image_url': self.image_url,
+        }
+
+
+class AppUser(db.Model):
+    __tablename__ = 'app_users'
+
+    id            = db.Column(db.Integer, primary_key=True)
+    username      = db.Column(db.String(50), unique=True, nullable=False, index=True)
+    email         = db.Column(db.String(255), unique=True, nullable=False, index=True)
+    password_hash = db.Column(db.String(255), nullable=False)
+    created_at    = db.Column(db.DateTime, default=datetime.utcnow)
+    last_login    = db.Column(db.DateTime, nullable=True)
+
+    def set_password(self, plain_password):
+        from werkzeug.security import generate_password_hash
+        self.password_hash = generate_password_hash(plain_password)
+
+    def check_password(self, plain_password):
+        from werkzeug.security import check_password_hash
+        return check_password_hash(self.password_hash, plain_password)
+
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'username': self.username,
+            'email': self.email,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+        }
+
+
 # ── Gemini key failover ────────────────────────────────────────────────────────
 
 GEMINI_KEYS = [v for k, v in os.environ.items() if k.startswith('GEMINI_KEY_') and v]
 
 def call_gemini(prompt: str) -> str:
+    """Non-streaming — used by routes that need the full text at once."""
     if len(prompt) > 8000:
         prompt = prompt[:8000]
     for key in GEMINI_KEYS:
@@ -142,6 +242,27 @@ def call_gemini(prompt: str) -> str:
             print(f'[Gemini] Key failed: {e}')
             continue
     return "All API keys exhausted or unavailable. Please try again later."
+
+
+def call_gemini_stream(prompt: str):
+    """Yields text chunks as they arrive — used by /api/chat for streaming."""
+    if len(prompt) > 8000:
+        prompt = prompt[:8000]
+    for key in GEMINI_KEYS:
+        try:
+            client = genai.Client(api_key=key)
+            stream = client.models.generate_content_stream(
+                model='gemini-2.5-flash',
+                contents=prompt
+            )
+            for chunk in stream:
+                if chunk.text:
+                    yield chunk.text
+            return
+        except Exception as e:
+            print(f'[Gemini] Key failed: {e}')
+            continue
+    yield "All API keys exhausted or unavailable. Please try again later."
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
@@ -264,7 +385,7 @@ def forgot_password():
 
                 html_content = f"""
                 <div style="font-family:sans-serif;max-width:480px;margin:auto">
-                  <h2 style="color:#2d6a4f">🧭 LocalScout</h2>
+                  <h2 style="color:#2d6a4f">🧭 GzaVibe</h2>
                   <p>Hi <strong>{user.name}</strong>,</p>
                   <p>We received a request to reset your password. Click the button below —
                      this link expires in <strong>1 hour</strong>.</p>
@@ -288,7 +409,7 @@ def forgot_password():
                 sg_msg = SGMail(
                     from_email=os.getenv('MAIL_DEFAULT_SENDER'),
                     to_emails=user.email,
-                    subject='LocalScout – Reset Your Password',
+                    subject='GzaVibe – Reset Your Password',
                     html_content=html_content
                 )
                 sg = sendgrid.SendGridAPIClient(api_key=os.getenv('SENDGRID_API_KEY'))
@@ -396,7 +517,7 @@ def api_chat():
     if not message:
         return jsonify({'error': 'Empty message'}), 400
 
-    prompt = f"""You are LocalScout, an expert AI travel assistant.
+    prompt = f"""You are GzaVibe, an expert AI travel assistant.
 The user is currently exploring: {city}
 
 Answer as a knowledgeable local guide. Be concise, practical, and friendly.
@@ -404,14 +525,23 @@ Format your response with clear sections if needed.
 
 User question: {message}"""
 
-    reply = call_gemini(prompt)
+    user_id = session['user_id']
 
-    db.session.add(ChatHistory(user_id=session['user_id'], city=city,
-                               role='user',      message=message, page='chat'))
-    db.session.add(ChatHistory(user_id=session['user_id'], city=city,
-                               role='assistant', message=reply,   page='chat'))
-    db.session.commit()
-    return jsonify({'reply': reply})
+    def generate():
+        full_reply = []
+        for chunk in call_gemini_stream(prompt):
+            full_reply.append(chunk)
+            yield chunk
+
+        # After streaming finishes, save the full conversation to DB
+        reply = ''.join(full_reply)
+        db.session.add(ChatHistory(user_id=user_id, city=city,
+                                   role='user',      message=message, page='chat'))
+        db.session.add(ChatHistory(user_id=user_id, city=city,
+                                   role='assistant', message=reply,   page='chat'))
+        db.session.commit()
+
+    return Response(stream_with_context(generate()), mimetype='text/plain')
 
 
 @app.route('/api/budget', methods=['POST'])
@@ -424,7 +554,7 @@ def api_budget():
     if not city:
         return jsonify({'error': 'City required'}), 400
 
-    prompt = f"""You are a budget travel expert for LocalScout.
+    prompt = f"""You are a budget travel expert for GzaVibe.
 Create a detailed budget travel plan for: {city}
 Daily budget: ${budget} USD
 Number of days: {days}
@@ -541,7 +671,7 @@ Example:
         return jsonify({'source': 'ai', 'places': places_ai})
 
     # Final fallback — detailed long-form AI text response
-    prompt_long = f"""You are a deeply knowledgeable local insider for LocalScout — not a tourist guide, but someone who has actually lived in {city} for years.
+    prompt_long = f"""You are a deeply knowledgeable local insider for GzaVibe — not a tourist guide, but someone who has actually lived in {city} for years.
 
 Your job is to reveal the kind of places and experiences that locals treasure but rarely share with outsiders. Avoid anything that appears on TripAdvisor's top 10 or in mainstream travel blogs.
 
@@ -595,7 +725,7 @@ def api_explore():
     if not city:
         return jsonify({'error': 'City required'}), 400
 
-    prompt = f"""You are LocalScout, an AI travel guide.
+    prompt = f"""You are GzaVibe, an AI travel guide.
 Give a comprehensive overview of: {city} for a first-time visitor.
 
 Cover:
@@ -625,7 +755,7 @@ def api_guide():
         return jsonify({'error': 'City required'}), 400
 
     if topic == 'landmarks':
-        prompt = f"""You are LocalScout's expert city guide.
+        prompt = f"""You are GzaVibe's expert city guide.
 Give a rich, detailed guide to the top landmarks and sights of {city}.
 
 Cover:
@@ -638,7 +768,7 @@ Cover:
 Be specific, vivid, and practical."""
 
     elif topic == 'culture':
-        prompt = f"""You are LocalScout's expert city guide.
+        prompt = f"""You are GzaVibe's expert city guide.
 Give a deep, engaging overview of the culture and traditions of {city}.
 
 Cover:
@@ -653,7 +783,7 @@ Cover:
 Be insightful and authentic."""
 
     elif topic == 'history':
-        prompt = f"""You are LocalScout's expert city guide.
+        prompt = f"""You are GzaVibe's expert city guide.
 Tell the compelling history of {city} in a way that brings it alive for a traveler.
 
 Cover:
@@ -677,7 +807,7 @@ Make it engaging — like a great documentary, not a textbook."""
             db.session.commit()
             return jsonify({'reply': reply, 'source': 'database'})
 
-        prompt = f"""You are LocalScout, an expert AI city guide with deep knowledge of {city}.
+        prompt = f"""You are GzaVibe, an expert AI city guide with deep knowledge of {city}.
 A traveler is asking you a question about this city. Answer thoroughly and helpfully.
 
 City: {city}

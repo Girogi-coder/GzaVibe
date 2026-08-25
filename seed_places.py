@@ -5,7 +5,7 @@ app = create_app()
 
 with app.app_context():
     # Create a default admin user first
-    user = User(username="admin", email="admin@localscout.com")
+    user = User(username="admin", email="admin@GzaVibe.com")
     db.session.add(user)
     db.session.flush()  # gets the user.id without full commit
 

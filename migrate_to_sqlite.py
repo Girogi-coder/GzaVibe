@@ -1,5 +1,5 @@
 """
-Migrates all 23 locations from PostgreSQL into the SQLite localscout.db.
+Migrates all 23 locations from PostgreSQL into the SQLite GzaVibe.db.
 Run once from the project root:
     .venv\Scripts\python.exe migrate_to_sqlite.py
 """
@@ -12,7 +12,7 @@ load_dotenv()
 
 # ── 1. Pull data from PostgreSQL ──────────────────────────────────────────────
 pg = psycopg2.connect(
-    dbname="localscout",
+    dbname="GzaVibe",
     user="postgres",
     password=os.getenv("DB_PASSWORD"),
     host="localhost",
@@ -29,7 +29,7 @@ pg.close()
 print(f"Fetched {len(rows)} rows from PostgreSQL.")
 
 # ── 2. Insert into SQLite ─────────────────────────────────────────────────────
-sq = sqlite3.connect('instance/localscout.db')
+sq = sqlite3.connect('instance/GzaVibe.db')
 sq_cur = sq.cursor()
 
 inserted = 0

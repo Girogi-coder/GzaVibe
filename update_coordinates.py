@@ -4,7 +4,7 @@ from app.models import Location
 app = create_app()
 
 coordinates = {
-    "Bagrati Cathedral":                  (42.2773, 42.7043),
+    "Bagrati Cathedral":                   (42.2773, 42.7043),
     "Prometheus Cave":                     (42.3967, 42.5989),
     "Kutaisi Botanical Garden":            (42.2697, 42.7089),
     "Motsameta Monastery":                 (42.2833, 42.6667),
@@ -17,7 +17,7 @@ coordinates = {
     "Mukhura Three-Tiered Waterfall":      (42.4167, 42.5500),
     "Kutaisi Central Square":              (42.2671, 42.6976),
     "Green Bazaar":                        (42.2694, 42.6958),
-    "Okros Chardakhi (Golden Marquee)":   (42.2681, 42.6971),
+    "Okros Chardakhi (Golden Marquee)":    (42.2681, 42.6971),
     "Mtsvane Kvavila Pantheon":            (42.2750, 42.7000),
     "White Bridge":                        (42.2667, 42.7083),
     "Gaponov Street":                      (42.2678, 42.6989),

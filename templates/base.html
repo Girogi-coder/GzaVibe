@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>{% block title %}GzaVibe{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700;900&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="{{ versioned_static('css/main.css') }}"/>
+  {% block extra_css %}{% endblock %}
+</head>
+<body>
+
+{% if session.user_id %}
+<nav class="navbar">
+  <a href="{{ url_for('home') }}" class="nav-logo">
+    <span class="logo-compass">🧭</span>
+    <span class="logo-text">GzaVibe</span>
+  </a>
+  <div class="nav-links">
+    <a href="{{ url_for('home') }}"    class="nav-link {% if request.endpoint=='home'    %}active{% endif %}">Home</a>
+    <a href="{{ url_for('budget') }}"  class="nav-link {% if request.endpoint=='budget'  %}active{% endif %}">Budget</a>
+    <a href="{{ url_for('gems') }}"    class="nav-link {% if request.endpoint=='gems'    %}active{% endif %}">Hidden Gems</a>
+    <a href="{{ url_for('chat') }}"    class="nav-link {% if request.endpoint=='chat'    %}active{% endif %}">AI Chat</a>
+    <a href="{{ url_for('guide') }}"    class="nav-link {% if request.endpoint=='guide'  %}active{% endif %}">Guide</a>
+    <a href="{{ url_for('map_view') }}" class="nav-link {% if request.endpoint=='map_view' %}active{% endif %}">Map</a>
+  </div>
+  <div class="nav-right">
+    <a href="{{ url_for('profile') }}" class="nav-profile">
+      <span class="avatar">{{ session.user_name[0].upper() }}</span>
+      <span class="nav-username">{{ session.user_name }}</span>
+    </a>
+    <a href="{{ url_for('logout') }}" class="nav-logout">Logout</a>
+  </div>
+  <button class="nav-hamburger" onclick="toggleMenu()">☰</button>
+</nav>
+<div class="nav-mobile-menu" id="mobileMenu">
+  <a href="{{ url_for('home') }}"    onclick="toggleMenu()">Home</a>
+  <a href="{{ url_for('budget') }}"  onclick="toggleMenu()">Budget</a>
+  <a href="{{ url_for('gems') }}"    onclick="toggleMenu()">Hidden Gems</a>
+  <a href="{{ url_for('chat') }}"    onclick="toggleMenu()">AI Chat</a>
+  <a href="{{ url_for('profile') }}" onclick="toggleMenu()">Profile</a>
+  <a href="{{ url_for('logout') }}"  onclick="toggleMenu()">Logout</a>
+  <a href="{{ url_for('map_view') }}"  onclick="toggleMenu()">Map</a>
+</div>
+{% endif %}
+
+<main>
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for cat, msg in messages %}
+      <div class="flash flash-{{cat}}">{{ msg }}</div>
+    {% endfor %}
+  {% endwith %}
+  {% block content %}{% endblock %}
+</main>
+
+
+
+<script src="{{ versioned_static('js/main.js') }}"></script>
+{% block extra_js %}{% endblock %}
+</body>
+</html>

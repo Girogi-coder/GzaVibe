@@ -1,4 +1,4 @@
-# 🧭 LocalScout — AI Travel Intelligence Platform
+# 🧭 Gzaibe — AI Travel Intelligence Platform
 
 ## Setup Instructions
 

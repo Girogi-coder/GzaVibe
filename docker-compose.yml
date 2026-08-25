@@ -1,0 +1,19 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: localscout-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: localscout
+      POSTGRES_PASSWORD: changeme_dev_password   # change before deploying anywhere real
+      POSTGRES_DB: localscout
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # NOTE: schema.sql defines its own users/chat tables that don't match
+      # your SQLAlchemy models — don't auto-run it here, Flask will create
+      # the right tables itself via db.create_all()
+
+volumes:
+  pgdata:

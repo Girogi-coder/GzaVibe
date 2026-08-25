@@ -1,0 +1,660 @@
+{% extends 'base.html' %}
+{% block title %}Profile – GzaVibe{% endblock %}
+
+{% block extra_css %}
+<style>
+/* ── Profile header ── */
+.profile-header {
+  background: linear-gradient(135deg, var(--dark) 0%, var(--dark-mid) 50%, #0a3d2e 100%);
+  padding: 5rem 2rem 3rem;
+  text-align: center;
+  color: white;
+  position: relative;
+  overflow: hidden;
+}
+.profile-header::before {
+  content: '';
+  position: absolute; inset: 0;
+  background: radial-gradient(ellipse at 30% 60%, rgba(0,150,199,0.15) 0%, transparent 60%),
+              radial-gradient(ellipse at 70% 20%, rgba(116,198,157,0.12) 0%, transparent 55%);
+}
+.profile-header > * { position: relative; z-index: 1; }
+.profile-avatar-lg {
+  width: 90px; height: 90px; border-radius: 50%;
+  background: linear-gradient(135deg, var(--green-mid), var(--ocean));
+  display: flex; align-items: center; justify-content: center;
+  font-size: 2.2rem; font-weight: 900; color: white;
+  margin: 0 auto 1.2rem;
+  border: 4px solid var(--yellow);
+  box-shadow: 0 0 0 8px rgba(244,196,48,0.15);
+}
+.profile-name {
+  font-family: 'Playfair Display', serif;
+  font-size: 2rem; font-weight: 900; margin-bottom: 0.3rem;
+}
+.profile-email { color: rgba(255,255,255,0.6); font-size: 0.88rem; margin-bottom: 0.5rem; }
+.profile-since { font-size: 0.8rem; color: rgba(255,255,255,0.38); }
+.profile-actions {
+  display: flex; gap: 0.75rem; justify-content: center; margin-top: 1.5rem; flex-wrap: wrap;
+}
+.btn-ghost {
+  display: inline-flex; align-items: center; gap: 0.4rem;
+  padding: 0.55rem 1.2rem;
+  background: rgba(255,255,255,0.08);
+  border: 1px solid rgba(255,255,255,0.2);
+  border-radius: var(--radius);
+  color: rgba(255,255,255,0.85);
+  font-family: 'DM Sans', sans-serif;
+  font-size: 0.85rem; font-weight: 500;
+  cursor: pointer; text-decoration: none;
+  transition: all 0.2s;
+}
+.btn-ghost:hover {
+  background: rgba(255,255,255,0.15);
+  border-color: rgba(255,255,255,0.4);
+  color: white;
+}
+.btn-ghost.danger:hover {
+  background: rgba(255,100,100,0.15);
+  border-color: rgba(255,100,100,0.5);
+  color: #ff8080;
+}
+
+/* ── Stats bar ── */
+.stats-bar {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0; max-width: 760px; margin: 2rem auto;
+  background: white; border-radius: var(--radius-lg);
+  box-shadow: var(--shadow); overflow: hidden;
+}
+.stat-cell {
+  text-align: center; padding: 1.5rem 1rem;
+  border-right: 1px solid #f0f0f0;
+  transition: background 0.2s;
+}
+.stat-cell:last-child { border-right: none; }
+.stat-cell:hover { background: var(--sand); }
+.stat-num {
+  font-family: 'Playfair Display', serif;
+  font-size: 2rem; font-weight: 900; color: var(--ocean);
+  line-height: 1;
+}
+.stat-label {
+  font-size: 0.75rem; color: var(--text-muted);
+  margin-top: 0.3rem; font-weight: 500;
+  text-transform: uppercase; letter-spacing: 0.05em;
+}
+
+/* ── Section tabs ── */
+.profile-body { max-width: 760px; margin: 0 auto; padding: 0 1.5rem 4rem; }
+.profile-tabs {
+  display: flex; gap: 0.5rem; margin-bottom: 1.5rem; flex-wrap: wrap;
+}
+.tab-btn {
+  padding: 0.55rem 1.2rem;
+  border-radius: 50px;
+  border: 2px solid #e8ede9;
+  background: white;
+  font-family: 'DM Sans', sans-serif;
+  font-size: 0.85rem; font-weight: 600;
+  color: var(--text-muted);
+  cursor: pointer; transition: all 0.2s;
+}
+.tab-btn.active {
+  background: var(--ocean);
+  border-color: var(--ocean);
+  color: white;
+}
+.tab-btn:hover:not(.active) {
+  border-color: var(--ocean-light);
+  color: var(--ocean);
+}
+.tab-panel { display: none; }
+.tab-panel.active { display: block; animation: fadeUp 0.3s ease; }
+
+/* ── Cities grid ── */
+.cities-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 0.75rem; margin-bottom: 1.5rem;
+}
+.city-chip {
+  background: white; border-radius: var(--radius);
+  padding: 1rem; text-align: center;
+  box-shadow: var(--shadow);
+  border: 2px solid transparent;
+  transition: all 0.2s;
+}
+.city-chip:hover {
+  border-color: var(--ocean-light);
+  transform: translateY(-3px);
+}
+.city-chip .city-icon { font-size: 1.6rem; margin-bottom: 0.4rem; }
+.city-chip .city-name {
+  font-size: 0.82rem; font-weight: 600; color: var(--dark);
+}
+.city-chip .city-count {
+  font-size: 0.72rem; color: var(--text-muted); margin-top: 0.2rem;
+}
+
+/* ── Page breakdown ── */
+.page-breakdown {
+  display: flex; flex-direction: column; gap: 0.6rem; margin-bottom: 1.5rem;
+}
+.page-bar-row {
+  display: flex; align-items: center; gap: 0.75rem;
+}
+.page-bar-label {
+  width: 90px; font-size: 0.82rem; font-weight: 600; color: var(--text-muted);
+  text-transform: capitalize; flex-shrink: 0;
+}
+.page-bar-track {
+  flex: 1; height: 8px; background: #f0f0f0; border-radius: 50px; overflow: hidden;
+}
+.page-bar-fill {
+  height: 100%; border-radius: 50px;
+  background: linear-gradient(90deg, var(--ocean-light), var(--green-light));
+  transition: width 0.8s ease;
+}
+.page-bar-count {
+  font-size: 0.78rem; color: var(--text-muted); width: 30px; text-align: right; flex-shrink: 0;
+}
+
+/* ── History ── */
+.history-filters {
+  display: flex; gap: 0.5rem; margin-bottom: 1rem; flex-wrap: wrap;
+}
+.filter-chip {
+  padding: 0.3rem 0.85rem;
+  border-radius: 50px;
+  border: 1.5px solid #e8ede9;
+  background: white;
+  font-size: 0.78rem; font-weight: 600;
+  color: var(--text-muted); cursor: pointer;
+  font-family: 'DM Sans', sans-serif;
+  transition: all 0.2s;
+}
+.filter-chip.active {
+  background: var(--green-pale);
+  border-color: var(--green-light);
+  color: var(--green);
+}
+.history-item {
+  background: white; border-radius: var(--radius);
+  padding: 1rem 1.3rem; margin-bottom: 0.6rem;
+  box-shadow: var(--shadow); display: flex; gap: 1rem;
+  align-items: flex-start;
+  border-left: 4px solid var(--green-light);
+  transition: transform 0.2s;
+}
+.history-item.user-msg  { border-left-color: var(--ocean-light); }
+.history-item.bot-msg   { border-left-color: var(--green-light); }
+.history-item:hover     { transform: translateX(4px); }
+.history-role {
+  font-size: 0.7rem; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.07em; color: var(--text-muted);
+  flex-shrink: 0; width: 52px; padding-top: 2px;
+}
+.history-body { flex: 1; min-width: 0; }
+.history-msg  { font-size: 0.88rem; color: var(--text); line-height: 1.5; }
+.history-meta { font-size: 0.75rem; color: var(--text-muted); flex-shrink: 0; text-align: right; }
+.history-city-tag {
+  display: inline-block; font-size: 0.7rem; font-weight: 700;
+  background: var(--green-pale); color: var(--green);
+  border-radius: 50px; padding: 0.12rem 0.5rem; margin-bottom: 0.3rem;
+}
+.page-badge {
+  display: inline-block; font-size: 0.68rem; font-weight: 700;
+  background: rgba(0,119,182,0.1); color: var(--ocean);
+  border-radius: 50px; padding: 0.12rem 0.5rem;
+  margin-left: 0.3rem; text-transform: capitalize;
+}
+.history-empty {
+  text-align: center; padding: 3rem;
+  color: var(--text-muted);
+}
+.history-empty .empty-icon { font-size: 3rem; margin-bottom: 1rem; }
+
+/* ── Change password panel ── */
+.settings-card {
+  background: white; border-radius: var(--radius-lg);
+  padding: 2rem; box-shadow: var(--shadow);
+  margin-bottom: 1rem;
+}
+.settings-card h3 {
+  font-family: 'Playfair Display', serif;
+  font-size: 1.2rem; color: var(--dark);
+  margin-bottom: 1.5rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 2px solid var(--green-pale);
+}
+.settings-form .form-group { margin-bottom: 1rem; }
+.settings-form label {
+  display: block; font-size: 0.8rem; font-weight: 700;
+  color: var(--text-muted); margin-bottom: 0.4rem;
+  text-transform: uppercase; letter-spacing: 0.05em;
+}
+.settings-form input {
+  width: 100%; padding: 0.75rem 1rem;
+  border: 2px solid #e8ede9; border-radius: var(--radius);
+  font-family: 'DM Sans', sans-serif; font-size: 0.93rem;
+  color: var(--text); background: var(--sand);
+  outline: none; transition: border-color 0.2s, box-shadow 0.2s;
+}
+.settings-form input:focus {
+  border-color: var(--ocean-light);
+  box-shadow: 0 0 0 3px rgba(0,180,216,0.12);
+  background: white;
+}
+.settings-msg {
+  padding: 0.75rem 1rem; border-radius: var(--radius);
+  font-size: 0.88rem; font-weight: 500; margin-top: 0.75rem;
+  display: none;
+}
+.settings-msg.success { background: var(--green-pale); color: var(--green); }
+.settings-msg.error   { background: #fde8e8; color: #c0392b; }
+.danger-zone {
+  background: #fff5f5; border-radius: var(--radius-lg);
+  padding: 1.5rem 2rem; box-shadow: var(--shadow);
+  border: 1.5px solid #fecaca;
+}
+.danger-zone h3 {
+  font-family: 'Playfair Display', serif;
+  font-size: 1.1rem; color: #c0392b; margin-bottom: 0.5rem;
+}
+.danger-zone p { font-size: 0.87rem; color: var(--text-muted); margin-bottom: 1rem; }
+
+/* ── Confirm modal ── */
+.modal-overlay {
+  display: none; position: fixed; inset: 0; z-index: 2000;
+  background: rgba(0,0,0,0.5); backdrop-filter: blur(4px);
+  align-items: center; justify-content: center;
+}
+.modal-overlay.open { display: flex; }
+.modal-box {
+  background: white; border-radius: var(--radius-lg);
+  padding: 2rem; max-width: 420px; width: 90%;
+  box-shadow: 0 24px 80px rgba(0,0,0,0.3);
+  animation: fadeUp 0.25s ease;
+  text-align: center;
+}
+.modal-box .modal-icon { font-size: 3rem; margin-bottom: 1rem; }
+.modal-box h3 {
+  font-family: 'Playfair Display', serif;
+  font-size: 1.3rem; color: var(--dark); margin-bottom: 0.5rem;
+}
+.modal-box p { font-size: 0.9rem; color: var(--text-muted); margin-bottom: 1.5rem; }
+.modal-actions { display: flex; gap: 0.75rem; justify-content: center; }
+.btn-cancel {
+  padding: 0.7rem 1.5rem; border-radius: var(--radius);
+  border: 2px solid #e8ede9; background: white;
+  font-family: 'DM Sans', sans-serif; font-size: 0.9rem; font-weight: 600;
+  color: var(--text-muted); cursor: pointer; transition: all 0.2s;
+}
+.btn-cancel:hover { border-color: #ccc; }
+.btn-danger {
+  padding: 0.7rem 1.5rem; border-radius: var(--radius);
+  border: none; background: #e53e3e;
+  font-family: 'DM Sans', sans-serif; font-size: 0.9rem; font-weight: 600;
+  color: white; cursor: pointer; transition: all 0.2s;
+}
+.btn-danger:hover { background: #c0392b; }
+
+@media (max-width: 600px) {
+  .stats-bar { grid-template-columns: repeat(2, 1fr); }
+  .stat-cell:nth-child(2) { border-right: none; }
+  .stat-cell:nth-child(1),
+  .stat-cell:nth-child(2) { border-bottom: 1px solid #f0f0f0; }
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page">
+
+  {# ── Header ── #}
+  <div class="profile-header">
+    <div class="profile-avatar-lg">{{ user.name[0].upper() }}</div>
+    <div class="profile-name">{{ user.name }}</div>
+    <div class="profile-email">{{ user.email }}</div>
+    <div class="profile-since">Member since {{ user.created_at.strftime('%B %Y') }}</div>
+    <div class="profile-actions">
+      <button class="btn-ghost" onclick="switchTab('settings')">⚙️ Settings</button>
+      <button class="btn-ghost danger" onclick="openModal('clearModal')">🗑️ Clear History</button>
+    </div>
+  </div>
+
+  {# ── Stats bar ── #}
+  {% set total_msgs   = chats | length %}
+  {% set user_msgs    = chats | selectattr('role','equalto','user')      | list | length %}
+  {% set ai_msgs      = chats | selectattr('role','equalto','assistant') | list | length %}
+  {% set unique_cities = chats | map(attribute='city') | select | unique | list | length %}
+
+  <div class="stats-bar" style="max-width:760px;margin:2rem auto;">
+    <div class="stat-cell">
+      <div class="stat-num">{{ total_msgs }}</div>
+      <div class="stat-label">Total Messages</div>
+    </div>
+    <div class="stat-cell">
+      <div class="stat-num">{{ unique_cities }}</div>
+      <div class="stat-label">Cities Explored</div>
+    </div>
+    <div class="stat-cell">
+      <div class="stat-num">{{ user_msgs }}</div>
+      <div class="stat-label">Questions Asked</div>
+    </div>
+    <div class="stat-cell">
+      <div class="stat-num">{{ ai_msgs }}</div>
+      <div class="stat-label">AI Responses</div>
+    </div>
+  </div>
+
+  {# ── Tabs ── #}
+  <div class="profile-body">
+    <div class="profile-tabs">
+      <button class="tab-btn active" onclick="switchTab('history')">🕑 History</button>
+      <button class="tab-btn"        onclick="switchTab('cities')">🌍 Cities</button>
+      <button class="tab-btn"        onclick="switchTab('insights')">📊 Insights</button>
+      <button class="tab-btn"        onclick="switchTab('settings')">⚙️ Settings</button>
+    </div>
+
+    {# ── Tab: History ── #}
+    <div class="tab-panel active" id="tab-history">
+      {% if chats %}
+        <div class="history-filters">
+          <button class="filter-chip active" onclick="filterHistory('all',this)">All</button>
+          <button class="filter-chip" onclick="filterHistory('chat',this)">💬 Chat</button>
+          <button class="filter-chip" onclick="filterHistory('budget',this)">💰 Budget</button>
+          <button class="filter-chip" onclick="filterHistory('gems',this)">💎 Gems</button>
+          <button class="filter-chip" onclick="filterHistory('guide',this)">📖 Guide</button>
+        </div>
+
+        <div id="historyList">
+          {% for msg in chats %}
+          <div class="history-item {{ 'user-msg' if msg.role == 'user' else 'bot-msg' }}"
+               data-page="{{ msg.page }}">
+            <div class="history-role">{{ '👤 You' if msg.role == 'user' else '🧭 AI' }}</div>
+            <div class="history-body">
+              {% if msg.city %}
+                <span class="history-city-tag">📍 {{ msg.city }}</span>
+              {% endif %}
+              {% if msg.page %}
+                <span class="page-badge">{{ msg.page }}</span>
+              {% endif %}
+              <div class="history-msg">
+                {{ msg.message[:200] }}{{ '…' if msg.message|length > 200 else '' }}
+              </div>
+            </div>
+            <div class="history-meta">
+              {{ msg.timestamp.strftime('%d %b') }}<br>
+              <span style="font-size:0.68rem;">{{ msg.timestamp.strftime('%H:%M') }}</span>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="history-empty">
+          <div class="empty-icon">💬</div>
+          <p>No chat history yet.<br>Start a conversation to see your history here.</p>
+          <a href="{{ url_for('chat') }}" class="btn btn-green" style="margin-top:1.2rem;display:inline-flex;">Open AI Chat</a>
+        </div>
+      {% endif %}
+    </div>
+
+    {# ── Tab: Cities ── #}
+    <div class="tab-panel" id="tab-cities">
+      {% set city_list = [] %}
+      {% for msg in chats %}
+        {% if msg.city and msg.city not in city_list %}
+          {% set _ = city_list.append(msg.city) %}
+        {% endif %}
+      {% endfor %}
+
+      {% if city_list %}
+        <p style="font-size:0.88rem;color:var(--text-muted);margin-bottom:1.2rem;">
+          You've explored <strong>{{ city_list|length }}</strong> {{ 'city' if city_list|length == 1 else 'cities' }} with GzaVibe.
+        </p>
+        <div class="cities-grid">
+          {% for city in city_list %}
+            {% set city_msgs = chats | selectattr('city','equalto',city) | list | length %}
+            <div class="city-chip" onclick="filterByCityAndSwitch('{{ city }}')">
+              <div class="city-icon">🌆</div>
+              <div class="city-name">{{ city }}</div>
+              <div class="city-count">{{ city_msgs }} message{{ 's' if city_msgs != 1 else '' }}</div>
+            </div>
+          {% endfor %}
+        </div>
+        <p style="font-size:0.8rem;color:var(--text-muted);text-align:center;">
+          Click a city to view its conversations in History.
+        </p>
+      {% else %}
+        <div class="history-empty">
+          <div class="empty-icon">🌍</div>
+          <p>No cities explored yet. Try asking about a destination!</p>
+          <a href="{{ url_for('chat') }}" class="btn btn-green" style="margin-top:1.2rem;display:inline-flex;">Start Exploring</a>
+        </div>
+      {% endif %}
+    </div>
+
+    {# ── Tab: Insights ── #}
+    <div class="tab-panel" id="tab-insights">
+      {% if chats %}
+        {# Page usage breakdown #}
+        {% set pages = ['chat','budget','gems','guide'] %}
+        {% set page_counts = {'chat':0,'budget':0,'gems':0,'guide':0} %}
+        {% for msg in chats %}
+          {% if msg.page in page_counts %}
+            {% set _ = page_counts.update({msg.page: page_counts[msg.page] + 1}) %}
+          {% endif %}
+        {% endfor %}
+        {% set max_count = page_counts.values()|max %}
+
+        <div class="settings-card">
+          <h3>📊 Feature Usage</h3>
+          <div class="page-breakdown">
+            {% set page_icons = {'chat':'💬','budget':'💰','gems':'💎','guide':'📖'} %}
+            {% for pg in pages %}
+              {% set count = page_counts[pg] %}
+              <div class="page-bar-row">
+                <div class="page-bar-label">{{ page_icons[pg] }} {{ pg|capitalize }}</div>
+                <div class="page-bar-track">
+                  <div class="page-bar-fill"
+                       style="width:{{ ((count / max_count) * 100)|int if max_count > 0 else 0 }}%">
+                  </div>
+                </div>
+                <div class="page-bar-count">{{ count }}</div>
+              </div>
+            {% endfor %}
+          </div>
+        </div>
+
+        {# Most active day #}
+        {% set day_counts = {} %}
+        {% for msg in chats %}
+          {% set day = msg.timestamp.strftime('%A') %}
+          {% if day in day_counts %}
+            {% set _ = day_counts.update({day: day_counts[day] + 1}) %}
+          {% else %}
+            {% set _ = day_counts.update({day: 1}) %}
+          {% endif %}
+        {% endfor %}
+        {% set best_day = day_counts | dictsort(by='value') | last %}
+
+        <div class="settings-card">
+          <h3>🗓️ Activity Snapshot</h3>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;">
+            <div style="background:var(--sand);border-radius:var(--radius);padding:1.2rem;text-align:center;">
+              <div style="font-size:1.8rem;font-weight:900;color:var(--ocean);font-family:'Playfair Display',serif;">
+                {{ (total_msgs / [unique_cities,1]|max)|int }}
+              </div>
+              <div style="font-size:0.78rem;color:var(--text-muted);margin-top:0.3rem;">Avg messages per city</div>
+            </div>
+            <div style="background:var(--sand);border-radius:var(--radius);padding:1.2rem;text-align:center;">
+              <div style="font-size:1.4rem;font-weight:900;color:var(--green);font-family:'Playfair Display',serif;">
+                {{ best_day[0] }}
+              </div>
+              <div style="font-size:0.78rem;color:var(--text-muted);margin-top:0.3rem;">Most active day</div>
+            </div>
+          </div>
+        </div>
+
+      {% else %}
+        <div class="history-empty">
+          <div class="empty-icon">📊</div>
+          <p>Start using GzaVibe to see your insights here.</p>
+        </div>
+      {% endif %}
+    </div>
+
+    {# ── Tab: Settings ── #}
+    <div class="tab-panel" id="tab-settings">
+      <div class="settings-card">
+        <h3>🔐 Change Password</h3>
+        <div class="settings-form">
+          <div class="form-group">
+            <label>Current Password</label>
+            <input type="password" id="currentPw" placeholder="Enter current password"/>
+          </div>
+          <div class="form-group">
+            <label>New Password</label>
+            <input type="password" id="newPw" placeholder="At least 8 characters"/>
+          </div>
+          <div class="form-group">
+            <label>Confirm New Password</label>
+            <input type="password" id="confirmPw" placeholder="Repeat new password"/>
+          </div>
+          <button class="btn btn-green" onclick="changePassword()" style="width:100%;">
+            Update Password
+          </button>
+          <div class="settings-msg" id="pwMsg"></div>
+        </div>
+      </div>
+
+      <div class="danger-zone">
+        <h3>⚠️ Danger Zone</h3>
+        <p>Permanently delete all your chat history. This cannot be undone.</p>
+        <button class="btn-danger" onclick="openModal('clearModal')">🗑️ Clear All History</button>
+      </div>
+    </div>
+
+  </div>{# /profile-body #}
+</div>
+
+{# ── Confirm clear modal ── #}
+<div class="modal-overlay" id="clearModal">
+  <div class="modal-box">
+    <div class="modal-icon">🗑️</div>
+    <h3>Clear All History?</h3>
+    <p>This will permanently delete all {{ total_msgs }} messages from your account. This action cannot be undone.</p>
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeModal('clearModal')">Cancel</button>
+      <button class="btn-danger" onclick="clearHistory()">Yes, Delete All</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// ── Tab switching ──
+function switchTab(name) {
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  document.querySelectorAll('.tab-btn').forEach(b => {
+    if (b.textContent.toLowerCase().includes(name)) b.classList.add('active');
+  });
+}
+
+// ── History filter by page ──
+function filterHistory(page, btn) {
+  document.querySelectorAll('.filter-chip').forEach(c => c.classList.remove('active'));
+  btn.classList.add('active');
+  document.querySelectorAll('.history-item').forEach(item => {
+    item.style.display = (page === 'all' || item.dataset.page === page) ? '' : 'none';
+  });
+}
+
+// ── Filter by city and jump to history tab ──
+function filterByCityAndSwitch(city) {
+  switchTab('history');
+  // reset page filter
+  document.querySelectorAll('.filter-chip').forEach(c => c.classList.remove('active'));
+  document.querySelector('.filter-chip').classList.add('active');
+  // show only that city
+  document.querySelectorAll('.history-item').forEach(item => {
+    const tag = item.querySelector('.history-city-tag');
+    item.style.display = (tag && tag.textContent.includes(city)) ? '' : 'none';
+  });
+}
+
+// ── Modal ──
+function openModal(id)  { document.getElementById(id).classList.add('open'); }
+function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+document.querySelectorAll('.modal-overlay').forEach(m => {
+  m.addEventListener('click', e => { if (e.target === m) m.classList.remove('open'); });
+});
+
+// ── Clear history ──
+async function clearHistory() {
+  try {
+    const res = await fetch('/api/clear_history', { method: 'POST' });
+    if (res.ok) {
+      closeModal('clearModal');
+      window.location.reload();
+    } else {
+      alert('Failed to clear history. Please try again.');
+    }
+  } catch {
+    alert('Network error. Please try again.');
+  }
+}
+
+// ── Change password ──
+async function changePassword() {
+  const current = document.getElementById('currentPw').value.trim();
+  const newPw   = document.getElementById('newPw').value.trim();
+  const confirm = document.getElementById('confirmPw').value.trim();
+  const msg     = document.getElementById('pwMsg');
+
+  msg.style.display = 'none';
+  msg.className = 'settings-msg';
+
+  if (!current || !newPw || !confirm) {
+    return showMsg(msg, 'error', 'Please fill in all fields.');
+  }
+  if (newPw.length < 8) {
+    return showMsg(msg, 'error', 'New password must be at least 8 characters.');
+  }
+  if (newPw !== confirm) {
+    return showMsg(msg, 'error', 'New passwords do not match.');
+  }
+
+  try {
+    const res  = await fetch('/api/change_password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ current_password: current, new_password: newPw })
+    });
+    const data = await res.json();
+    if (res.ok) {
+      showMsg(msg, 'success', '✓ Password updated successfully.');
+      document.getElementById('currentPw').value = '';
+      document.getElementById('newPw').value = '';
+      document.getElementById('confirmPw').value = '';
+    } else {
+      showMsg(msg, 'error', data.error || 'Failed to update password.');
+    }
+  } catch {
+    showMsg(msg, 'error', 'Network error. Please try again.');
+  }
+}
+
+function showMsg(el, type, text) {
+  el.className = 'settings-msg ' + type;
+  el.textContent = text;
+  el.style.display = 'block';
+}
+</script>
+{% endblock %}

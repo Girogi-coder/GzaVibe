@@ -2,7 +2,7 @@
 <project version="4">
   <component name="ProjectModuleManager">
     <modules>
-      <module fileurl="file://$PROJECT_DIR$/.idea/localscout.iml" filepath="$PROJECT_DIR$/.idea/localscout.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/gzavibe.iml" filepath="$PROJECT_DIR$/.idea/gzavibe.iml" />
     </modules>
   </component>
 </project>
