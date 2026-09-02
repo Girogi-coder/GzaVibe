@@ -323,33 +323,3 @@ document.addEventListener('input', function(e) {
     e.target.style.height = Math.min(e.target.scrollHeight, 120) + 'px';
   }
 });
-
-// ── Guide page: auto-load from gems deep-dive link ───────────────────────────
-// If arriving from /gems via the "Explore in depth" button,
-// pre-fill the city and fire a deep-dive question automatically.
-document.addEventListener('DOMContentLoaded', function() {
-  const p    = new URLSearchParams(location.search);
-  const gem  = p.get('gem');
-  const city = p.get('city');
-
-  // Only runs on the Guide page when arriving from a gem deep-dive link
-  if (!gem || !city || !document.getElementById('city-input')) return;
-
-  // 1. Fill the city input and set it as the active city
-  const cityInput = document.getElementById('city-input');
-  cityInput.value = city;
-  if (typeof setCity === 'function') setCity();
-
-  // 2. Wait a tick so setCity() finishes updating currentCity,
-  //    then fire the deep-dive question automatically — no click needed
-  setTimeout(function() {
-    const question = `Tell me everything about "${gem}" — its history, what to expect when visiting, and any local tips.`;
-
-    // Put question in the chat input so the user can see what was asked
-    const chatInput = document.getElementById('chat-input');
-    if (chatInput) chatInput.value = question;
-
-    // Fire sendChat() which reads from chat-input and sends it
-    if (typeof sendChat === 'function') sendChat();
-  }, 100);
-});

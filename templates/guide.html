@@ -867,6 +867,27 @@ function toggleMic() {
 
   recognition.start();
 }
+
+// ── Auto-load from Hidden Gems "Explore in depth" link ──
+// URL looks like: /guide?city=Tbilisi&gem=Betlemi%20Church
+document.addEventListener('DOMContentLoaded', function() {
+  const params = new URLSearchParams(location.search);
+  const gem  = params.get('gem');
+  const city = params.get('city');
+  if (!city) return;
+
+  // Pre-fill and activate the city
+  document.getElementById('city-input').value = city;
+  setCity();
+
+  // Auto-send the gem question once setCity()'s reset has settled
+  if (gem) {
+    setTimeout(() => {
+      document.getElementById('chat-input').value = `Tell me about ${gem}`;
+      sendChat();
+    }, 150);
+  }
+});
 </script>
 
 </body>

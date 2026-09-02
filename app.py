@@ -12,17 +12,22 @@ from dotenv import load_dotenv
 import sendgrid
 from sendgrid.helpers.mail import Mail as SGMail
 import secrets
-
+from flask_migrate import Migrate
+from bs4 import BeautifulSoup
+import re
+import json
 
 load_dotenv(dotenv_path=os.path.join(os.path.dirname(__file__), '.env'))
 
 
 app = Flask(__name__)
 app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'change-me-in-production')
-app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///GzaVibe.db'
+app.config['SQLALCHEMY_DATABASE_URI'] = os.environ.get('DATABASE_URL')
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
 db = SQLAlchemy(app)
+migrate = Migrate(app, db)
+
 
 ELEVENLABS_API_KEY = os.getenv("ELEVENLABS_API_KEY", "")
 ELEVENLABS_VOICE_ID = "pNInz6obpgDQGcFmaJgB"
@@ -299,6 +304,89 @@ def check_local_db(place_name):
     except Exception as e:
         print(f'[check_local_db] Error: {e}')
     return None
+
+def search_hidden_gems_web(city):
+    """Basic web scraping fallback: search DuckDuckGo HTML results for hidden gems."""
+    try:
+        query = f"hidden gems in {city} local secrets"
+        resp = requests.get(
+            "https://html.duckduckgo.com/html/",
+            params={"q": query},
+            headers={"User-Agent": "Mozilla/5.0"},
+            timeout=8
+        )
+        soup = BeautifulSoup(resp.text, "html.parser")
+        results = []
+        for link in soup.select(".result__a")[:5]:
+            title = link.get_text(strip=True)
+            href = link.get("href")
+            snippet_tag = link.find_parent(class_="result").select_one(".result__snippet")
+            snippet = snippet_tag.get_text(strip=True) if snippet_tag else ""
+            results.append({"title": title, "url": href, "snippet": snippet})
+        return results
+    except Exception as e:
+        print(f'[search_hidden_gems_web] error: {e}')
+        return []
+
+def generate_hidden_gems_with_ai(city_name):
+    """Ask Gemini for a JSON array of hidden gems. Returns a list of dicts, or None on failure."""
+    prompt = f"""You are a local travel expert. Give me 8 hidden gems for "{city_name}" that tourists usually miss.
+Return ONLY a JSON array, no markdown, no extra text. Each item must have:
+- "name": place name (string)
+- "category": one of: Historical, Nature, Museum, Landmark, Market, Culture, Attraction, Café, Restaurant, Viewpoint, Nightlife, Park
+- "history": 2-3 sentence description of the place and why locals love it (string)
+
+Example:
+[{{"name":"Example Place","category":"Culture","history":"Description here."}}]"""
+
+    raw = call_gemini(prompt)
+    clean = re.sub(r'```json|```', '', raw).strip()
+
+    try:
+        gems = json.loads(clean)
+        if isinstance(gems, list):
+            return gems
+    except json.JSONDecodeError:
+        pass
+
+    return None
+
+
+def search_hidden_gems(city_name):
+    """
+    Search for hidden gems in a city, in this priority order:
+    1. Our database (settlements + hidden_gems tables)
+    2. AI generation (Gemini)
+    3. Web search fallback
+    Returns a dict: {'source': 'database'|'ai'|'websearch', 'gems': [...]}
+    """
+    # 1. Check our database first
+    settlement = Settlement.query.filter(Settlement.name.ilike(city_name)).first()
+    if settlement:
+        gems = HiddenGem.query.filter_by(settlement_id=settlement.id).all()
+        if gems:
+            gem_list = []
+            for g in gems:
+                gem_list.append({
+                    'name': g.name,
+                    'category': g.category,
+                    'description': g.description or '',
+                    'history': g.history or '',
+                    'latitude': g.latitude,
+                    'longitude': g.longitude,
+                    'rating': float(g.rating) if g.rating is not None else None,
+                    'image_url': g.image_url,
+                })
+            return {'source': 'database', 'gems': gem_list}
+
+    # 2. Not in database (or settlement exists with no gems yet) -> try AI generation
+    ai_gems = generate_hidden_gems_with_ai(city_name)
+    if ai_gems:
+        return {'source': 'ai', 'gems': ai_gems}
+
+    # 3. AI failed or returned nothing -> fall back to web search
+    web_gems = search_hidden_gems_web(city_name)
+    return {'source': 'websearch', 'gems': web_gems}
 
 
 # ── Auth decorator ─────────────────────────────────────────────────────────────
@@ -615,39 +703,13 @@ def api_gems():
     if not city:
         return jsonify({'error': 'City required'}), 400
 
-    db_places = get_city_places(city)
+    result = search_hidden_gems(city)  # checks DB -> AI -> web fallback
 
-    if db_places:
-        by_category = {}
-        for p in db_places:
-            cat = p['category'] or 'Other'
-            by_category.setdefault(cat, []).append(p)
+    if result['source'] in ('database', 'ai'):
+        return jsonify({'source': result['source'], 'places': result['gems']})
 
-        cat_emojis = {
-            'Historical': '🏛️', 'Nature': '🌿', 'Museum': '🏺',
-            'Landmark': '📍', 'Market': '🛍️', 'Culture': '🎭', 'Attraction': '🎡',
-        }
-
-        lines = [f"## 💎 Hidden Gems of {city}\n",
-                 "*These places are curated from our local database.*\n"]
-        for cat, cat_places in by_category.items():
-            emoji = cat_emojis.get(cat, '📌')
-            lines.append(f"\n### {emoji} {cat}\n")
-            for p in cat_places:
-                lines.append(f"**{p['name']}**")
-                lines.append((p['history'] or 'A local gem worth visiting.') + "\n")
-        lines.append("\n---\n*Want to know more about any of these places? Ask in the AI Chat!*")
-        reply = "\n".join(lines)
-
-        db.session.add(ChatHistory(
-            user_id=session['user_id'], city=city,
-            role='assistant', message=reply, page='gems'
-        ))
-        db.session.commit()
-        return jsonify({'reply': reply, 'source': 'database', 'places': db_places})
-
-    # No DB data — ask Claude to generate a structured gem list as JSON
-    import json, re
+    # websearch fallback returns a different shape (title/url/snippet)
+    return jsonify({'source': 'websearch', 'results': result['gems']})
 
     prompt = f"""You are a local travel expert. Give me 8 hidden gems for "{city}" that tourists usually miss.
 Return ONLY a JSON array, no markdown, no extra text. Each item must have:
@@ -714,7 +776,17 @@ Be specific. Be opinionated. If there's a catch (cash only, hard to find, season
         role='assistant', message=reply, page='gems'
     ))
     db.session.commit()
-    return jsonify({'reply': reply, 'source': 'gemini'})
+    web_results = search_hidden_gems_web(city)
+    if web_results:
+        reply += "\n\n---\n### 🔎 Also found on the web:\n"
+        for r in web_results:
+            reply += f"\n**[{r['title']}]({r['url']})**\n{r['snippet']}\n"
+    db.session.add(ChatHistory(
+        user_id=session['user_id'], city=city,
+        role='assistant', message=reply, page='gems'
+    ))
+    db.session.commit()
+    return jsonify({'reply': reply, 'source': 'gemini+web' if web_results else 'gemini'})
 
 
 @app.route('/api/explore', methods=['POST'])
