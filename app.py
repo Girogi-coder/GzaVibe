@@ -24,6 +24,16 @@ app = Flask(__name__)
 app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'change-me-in-production')
 app.config['SQLALCHEMY_DATABASE_URI'] = os.environ.get('DATABASE_URL')
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
+# Without this, pooled connections that go stale/idle (common on Render's
+# Postgres) get handed back out as-is and fail with errors like
+# "SSL error: decryption failed or bad record mac" on the next query.
+# pool_pre_ping tests each connection before use and transparently
+# reconnects if it's dead; pool_recycle forces connections to be replaced
+# before they get old enough to be dropped by the server/proxy.
+app.config['SQLALCHEMY_ENGINE_OPTIONS'] = {
+    'pool_pre_ping': True,
+    'pool_recycle': 280,
+}
 
 db = SQLAlchemy(app)
 migrate = Migrate(app, db)
