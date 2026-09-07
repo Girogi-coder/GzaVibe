@@ -3,6 +3,7 @@ flask-sqlalchemy
 werkzeug
 google-generativeai
 requests
+beautifulsoup4
 python-dotenv
 gunicorn
 gtts
