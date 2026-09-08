@@ -1,613 +1,208 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>City Guide – GzaVibe</title>
-  <style>
-    /* ── Tokens ─────────────────────────────────────── */
-    :root {
-      --bg:        #0b1512;
-      --surface:   #111f1a;
-      --surface2:  #172219;
-      --border:    #1e3028;
-      --green:     #2ecc71;
-      --green-dim: #1a7a44;
-      --yellow:    #f5c518;
-      --yellow-dim:#a88800;
-      --white:     #f0f4f2;
-      --muted:     #6b8c7a;
-      --danger:    #e05252;
-    }
+{% extends 'base.html' %}
+{% block title %}City Guide – GzaVibe{% endblock %}
+{% block content %}
 
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+<style>
+  /* Everything below reuses the tokens defined in the site's main stylesheet
+     (--ocean, --green, --yellow, --sand, --dark, --radius, --shadow, etc.)
+     This block only adds the handful of pieces that don't already exist
+     there: the city badge, the topic grid, and the section divider. */
 
-    body {
-      font-family: 'Segoe UI', system-ui, sans-serif;
-      background: var(--bg);
-      color: var(--white);
-      min-height: 100vh;
-      display: flex;
-      flex-direction: column;
-    }
+  .guide-city-badge {
+    display: none;
+    align-items: center;
+    gap: 8px;
+    background: var(--green-pale);
+    border: 1px solid var(--green-light);
+    border-radius: var(--radius);
+    padding: 0.6rem 1rem;
+    margin: 0 auto 1.5rem;
+    max-width: 700px;
+    font-size: 0.9rem;
+    color: var(--green);
+    font-weight: 600;
+  }
+  .guide-city-badge.visible { display: flex; }
+  .guide-city-badge .dot {
+    width: 8px; height: 8px;
+    background: var(--green-mid);
+    border-radius: 50%;
+    animation: pulse 1.8s ease-in-out infinite;
+    flex-shrink: 0;
+  }
+  @keyframes pulse {
+    0%,100% { opacity: 1; transform: scale(1); }
+    50%      { opacity: 0.4; transform: scale(1.3); }
+  }
 
-    /* ── Navbar ──────────────────────────────────────── */
-    nav {
-      background: #0d1a14;
-      border-bottom: 1px solid var(--border);
-      padding: 0 28px;
-      height: 60px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      position: sticky;
-      top: 0;
-      z-index: 100;
-    }
-    .nav-brand {
-      font-size: 1.25rem;
-      font-weight: 800;
-      color: var(--yellow);
-      text-decoration: none;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      letter-spacing: -0.3px;
-    }
-    .nav-links { display: flex; gap: 6px; align-items: center; }
-    .nav-links a {
-      color: var(--muted);
-      text-decoration: none;
-      font-size: 0.875rem;
-      font-weight: 500;
-      padding: 6px 12px;
-      border-radius: 8px;
-      transition: color 0.15s, background 0.15s;
-    }
-    .nav-links a:hover { color: var(--white); background: var(--surface2); }
-    .nav-links a.active {
-      color: var(--yellow);
-      background: rgba(245,197,24,0.1);
-    }
-    .nav-logout {
-      color: var(--muted) !important;
-      border: 1px solid var(--border) !important;
-    }
+  .guide-topics {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1rem;
+    max-width: 860px;
+    margin: 0 auto 1.5rem;
+  }
+  .guide-topic-btn {
+    background: var(--white);
+    border: 1.5px solid rgba(116,198,157,0.2);
+    border-radius: var(--radius-lg);
+    padding: 1.3rem 1rem;
+    color: var(--text-muted);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: center;
+    box-shadow: var(--shadow);
+    transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.6rem;
+  }
+  .guide-topic-btn .icon { font-size: 1.8rem; }
+  .guide-topic-btn .label { color: var(--dark); font-size: 0.88rem; }
+  .guide-topic-btn:hover {
+    transform: translateY(-4px);
+    box-shadow: var(--shadow-lg);
+  }
+  .guide-topic-btn.active {
+    border-color: var(--ocean-light);
+    background: linear-gradient(160deg, #e8f6ff 0%, white 60%);
+  }
+  .guide-topic-btn.active .label { color: var(--ocean-deep); }
 
-    /* ── Page ────────────────────────────────────────── */
-    .page {
-      flex: 1;
-      max-width: 860px;
-      width: 100%;
-      margin: 0 auto;
-      padding: 44px 20px 100px;
-    }
+  .guide-error {
+    background: #fde8e8; color: #c0392b; border-left: 4px solid #c0392b;
+    border-radius: var(--radius);
+    padding: 0.75rem 1.1rem;
+    max-width: 860px;
+    margin: 0 auto 1.2rem;
+    font-size: 0.88rem;
+    font-weight: 500;
+    display: none;
+  }
+  .guide-error.visible { display: block; }
 
-    /* ── Header ──────────────────────────────────────── */
-    .page-header {
-      text-align: center;
-      margin-bottom: 40px;
-    }
-    .page-header .eyebrow {
-      display: inline-block;
-      font-size: 0.75rem;
-      font-weight: 700;
-      letter-spacing: 2px;
-      text-transform: uppercase;
-      color: var(--green);
-      border: 1px solid var(--green-dim);
-      background: rgba(46,204,113,0.08);
-      padding: 4px 14px;
-      border-radius: 99px;
-      margin-bottom: 16px;
-    }
-    .page-header h1 {
-      font-size: 2.4rem;
-      font-weight: 800;
-      letter-spacing: -1px;
-      color: var(--white);
-      margin-bottom: 10px;
-    }
-    .page-header h1 span { color: var(--yellow); }
-    .page-header p { color: var(--muted); font-size: 0.95rem; }
+  .guide-divider {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    max-width: 860px;
+    margin: 2.2rem auto 1.5rem;
+    color: var(--text-muted);
+    font-size: 0.82rem;
+    font-weight: 600;
+  }
+  .guide-divider::before, .guide-divider::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: rgba(116,198,157,0.3);
+  }
 
-    /* ── City bar ────────────────────────────────────── */
-    .city-bar {
-      display: flex;
-      gap: 10px;
-      margin-bottom: 32px;
-    }
-    .city-bar input {
-      flex: 1;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 14px 18px;
-      color: var(--white);
-      font-size: 1rem;
-      outline: none;
-      transition: border-color 0.2s;
-    }
-    .city-bar input:focus { border-color: var(--green); }
-    .city-bar input::placeholder { color: var(--muted); }
-    .city-bar button {
-      background: var(--yellow);
-      color: #0b1512;
-      border: none;
-      border-radius: 12px;
-      padding: 14px 22px;
-      font-size: 0.95rem;
-      font-weight: 700;
-      cursor: pointer;
-      transition: background 0.2s, transform 0.1s;
-      white-space: nowrap;
-    }
-    .city-bar button:hover { background: #e6b800; }
-    .city-bar button:active { transform: scale(0.97); }
+  .guide-chat-label {
+    max-width: 860px;
+    margin: 0 auto 1rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--text-muted);
+  }
 
-    /* ── City badge ──────────────────────────────────── */
-    #city-badge {
-      display: none;
-      align-items: center;
-      gap: 8px;
-      background: rgba(46,204,113,0.1);
-      border: 1px solid var(--green-dim);
-      border-radius: 10px;
-      padding: 10px 16px;
-      margin-bottom: 24px;
-      font-size: 0.9rem;
-      color: var(--green);
-      font-weight: 600;
-    }
-    #city-badge.visible { display: flex; }
-    #city-badge .dot {
-      width: 8px; height: 8px;
-      background: var(--green);
-      border-radius: 50%;
-      animation: pulse 1.8s ease-in-out infinite;
-    }
-    @keyframes pulse {
-      0%,100% { opacity: 1; transform: scale(1); }
-      50%      { opacity: 0.4; transform: scale(1.3); }
-    }
+  .guide-chat-wrap {
+    max-width: 860px;
+    margin: 0 auto;
+  }
+  .guide-chat-wrap .chat-messages {
+    height: auto;
+    max-height: 420px;
+    padding: 0.5rem 0;
+  }
+  .guide-chat-wrap .msg-bubble { max-width: 100%; }
 
-    /* ── Topic buttons ───────────────────────────────── */
-    .topics {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 14px;
-      margin-bottom: 28px;
-    }
-    .topic-btn {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 20px 14px;
-      color: var(--muted);
-      font-size: 0.9rem;
-      font-weight: 600;
-      cursor: pointer;
-      text-align: center;
-      transition: all 0.18s;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 10px;
-    }
-    .topic-btn .icon { font-size: 1.8rem; }
-    .topic-btn .label { color: var(--white); font-size: 0.88rem; }
-    .topic-btn:hover {
-      border-color: var(--green-dim);
-      background: var(--surface2);
-      transform: translateY(-2px);
-    }
-    .topic-btn.active {
-      border-color: var(--green);
-      background: rgba(46,204,113,0.08);
-      color: var(--green);
-    }
-    .topic-btn.active .label { color: var(--green); }
+  /* ── Responsive ── */
+  @media (max-width: 768px) {
+    .guide-topics { grid-template-columns: 1fr; }
+  }
+</style>
 
-    /* ── Spinner ─────────────────────────────────────── */
-    .spinner {
-      display: none;
-      text-align: center;
-      padding: 18px;
-      color: var(--muted);
-      font-size: 0.88rem;
-      gap: 10px;
-      align-items: center;
-      justify-content: center;
-    }
-    .spinner.visible { display: flex; }
-    .spin-ring {
-      width: 18px; height: 18px;
-      border: 2px solid var(--border);
-      border-top-color: var(--green);
-      border-radius: 50%;
-      animation: spin 0.75s linear infinite;
-      flex-shrink: 0;
-    }
-    @keyframes spin { to { transform: rotate(360deg); } }
-
-    /* ── Result box ──────────────────────────────────── */
-    #result-box {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 26px;
-      margin-bottom: 28px;
-      display: none;
-    }
-    #result-box.visible { display: block; }
-
-    .result-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: 18px;
-      gap: 12px;
-    }
-    #result-title {
-      font-size: 1rem;
-      font-weight: 700;
-      color: var(--yellow);
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-    #result-content {
-      line-height: 1.75;
-      white-space: pre-wrap;
-      font-size: 0.93rem;
-      color: #c8d8ce;
-    }
-
-    /* ── TTS speak button ────────────────────────────── */
-    .speak-btn {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      background: rgba(245,197,24,0.1);
-      border: 1px solid var(--yellow-dim);
-      color: var(--yellow);
-      border-radius: 8px;
-      padding: 7px 14px;
-      font-size: 0.82rem;
-      font-weight: 600;
-      cursor: pointer;
-      transition: all 0.15s;
-      white-space: nowrap;
-      flex-shrink: 0;
-    }
-    .speak-btn:hover { background: rgba(245,197,24,0.18); }
-    .speak-btn.playing {
-      background: rgba(245,197,24,0.2);
-      border-color: var(--yellow);
-    }
-    .speak-btn svg { flex-shrink: 0; }
-
-    /* ── Divider ─────────────────────────────────────── */
-    .divider {
-      display: flex;
-      align-items: center;
-      gap: 14px;
-      margin: 32px 0 24px;
-      color: var(--muted);
-      font-size: 0.8rem;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 1px;
-    }
-    .divider::before, .divider::after {
-      content: '';
-      flex: 1;
-      height: 1px;
-      background: var(--border);
-    }
-
-    /* ── Chat ────────────────────────────────────────── */
-    .chat-label {
-      font-size: 0.8rem;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 1px;
-      color: var(--muted);
-      margin-bottom: 14px;
-    }
-    .chat-messages {
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-      margin-bottom: 16px;
-      max-height: 420px;
-      overflow-y: auto;
-      padding-right: 4px;
-    }
-    .chat-messages::-webkit-scrollbar { width: 4px; }
-    .chat-messages::-webkit-scrollbar-track { background: transparent; }
-    .chat-messages::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
-
-    .msg {
-      padding: 13px 16px;
-      border-radius: 12px;
-      font-size: 0.9rem;
-      line-height: 1.65;
-      white-space: pre-wrap;
-      max-width: 88%;
-    }
-    .msg.user {
-      background: rgba(245,197,24,0.1);
-      border: 1px solid rgba(245,197,24,0.2);
-      align-self: flex-end;
-      color: #e8ddb0;
-    }
-    .msg-row {
-      display: flex;
-      align-items: flex-start;
-      gap: 8px;
-      align-self: flex-start;
-      max-width: 92%;
-    }
-    .msg.assistant {
-      background: var(--surface2);
-      border: 1px solid var(--border);
-      color: #c8d8ce;
-    }
-    .msg-speak {
-      flex-shrink: 0;
-      margin-top: 4px;
-      background: none;
-      border: 1px solid var(--border);
-      border-radius: 7px;
-      padding: 5px 7px;
-      color: var(--muted);
-      cursor: pointer;
-      transition: all 0.15s;
-      line-height: 1;
-    }
-    .msg-speak:hover { color: var(--yellow); border-color: var(--yellow-dim); }
-    .msg-speak.playing { color: var(--yellow); border-color: var(--yellow); }
-
-    /* ── Chat input ──────────────────────────────────── */
-    .chat-input-row {
-      display: flex;
-      gap: 8px;
-      align-items: center;
-    }
-    .chat-input-row input {
-      flex: 1;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 13px 16px;
-      color: var(--white);
-      font-size: 0.93rem;
-      outline: none;
-      transition: border-color 0.2s;
-    }
-    .chat-input-row input:focus { border-color: var(--green); }
-    .chat-input-row input::placeholder { color: var(--muted); }
-
-    /* mic button */
-    .mic-btn {
-      width: 46px; height: 46px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      color: var(--muted);
-      font-size: 1.15rem;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      transition: all 0.15s;
-      flex-shrink: 0;
-    }
-    .mic-btn:hover { color: var(--green); border-color: var(--green-dim); }
-    .mic-btn.listening {
-      color: var(--danger);
-      border-color: var(--danger);
-      background: rgba(224,82,82,0.1);
-      animation: mic-pulse 1s ease-in-out infinite;
-    }
-    @keyframes mic-pulse {
-      0%,100% { box-shadow: 0 0 0 0 rgba(224,82,82,0.3); }
-      50%      { box-shadow: 0 0 0 6px rgba(224,82,82,0); }
-    }
-
-    /* send button */
-    .send-btn {
-      width: 46px; height: 46px;
-      background: var(--green);
-      border: none;
-      border-radius: 12px;
-      color: #0b1512;
-      font-size: 1.1rem;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      transition: background 0.15s, transform 0.1s;
-      flex-shrink: 0;
-    }
-    .send-btn:hover { background: #27b862; }
-    .send-btn:active { transform: scale(0.94); }
-
-    /* ── Error ───────────────────────────────────────── */
-    .error-toast {
-      background: rgba(224,82,82,0.1);
-      border: 1px solid rgba(224,82,82,0.3);
-      color: #fca5a5;
-      border-radius: 10px;
-      padding: 11px 16px;
-      margin-bottom: 14px;
-      font-size: 0.88rem;
-      display: none;
-    }
-    .error-toast.visible { display: block; }
-
-    /* ── Responsive Mobile & Tablet ──────────────────── */
-    @media (max-width: 768px) {
-      nav {
-        height: auto;
-        flex-direction: column;
-        padding: 16px 20px;
-        align-items: flex-start;
-        gap: 16px;
-      }
-      .nav-links {
-        width: 100%;
-        overflow-x: auto;
-        padding-bottom: 8px;
-        -webkit-overflow-scrolling: touch;
-      }
-      .nav-links::-webkit-scrollbar { height: 4px; }
-      .nav-links::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
-      .nav-links::-webkit-scrollbar-track { background: transparent; }
-
-      .city-bar {
-        flex-direction: column;
-      }
-      .city-bar button {
-        width: 100%;
-      }
-    }
-
-    @media (max-width: 560px) {
-      .page {
-        padding: 24px 16px 80px;
-      }
-      .page-header h1 {
-        font-size: 2rem;
-      }
-      .topics {
-        grid-template-columns: 1fr;
-      }
-      .result-header {
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 16px;
-      }
-      .msg {
-        max-width: 95%;
-      }
-      .msg-row {
-        max-width: 100%;
-      }
-      .chat-input-row {
-        gap: 6px;
-      }
-      .mic-btn, .send-btn {
-        width: 42px;
-        height: 42px;
-      }
-    }
-  </style>
-</head>
-<body>
-
-<!-- Navbar -->
-<nav>
-  <a class="nav-brand" href="/home">🧭 GzaVibe</a>
-  <div class="nav-links">
-    <a href="/guide" class="active">Guide</a>
-    <a href="/budget">Budget</a>
-    <a href="/gems">Hidden Gems</a>
-    <a href="/chat">AI Chat</a>
-    <a href="/map">Map</a>
-    <a href="/profile">Profile</a>
-    <a href="/logout" class="nav-logout">Logout</a>
-  </div>
-</nav>
-
-<!-- Page -->
 <div class="page">
-
-  <!-- Header -->
-  <div class="page-header">
-    <div class="eyebrow">✦ AI City Guide</div>
-    <h1>Know Your City<br><span>Before You Arrive.</span></h1>
-    <p>Landmarks, culture, history — and anything else you want to know.</p>
+  <div class="page-hero" style="background:linear-gradient(135deg,var(--dark) 0%,var(--dark-mid) 50%,var(--ocean) 100%);">
+    <div class="page-hero-icon">🧭</div>
+    <h1>Know Your City, Before You Arrive</h1>
+    <p>Landmarks, culture, history — and anything else you want to know, for any city on earth.</p>
   </div>
 
-  <!-- City input -->
-  <div class="city-bar">
-    <input id="city-input" type="text"
-           placeholder="Enter a city — Rome, Tokyo, Tbilisi, New York…"
-           onkeydown="if(event.key==='Enter') setCity()" />
-    <button onclick="setCity()">Set City</button>
-  </div>
+  <div class="inner-page">
 
-  <!-- Active city badge -->
-  <div id="city-badge">
-    <div class="dot"></div>
-    <span id="city-badge-text">No city set</span>
-  </div>
+    <div class="city-picker">
+      <div class="form-group">
+        <label>City or Country</label>
+        <input type="text" id="city-input" placeholder="e.g. Rome, Tokyo, Tbilisi, New York…"
+               onkeydown="if(event.key==='Enter') setCity()" />
+      </div>
+      <button class="btn btn-yellow" onclick="setCity()">📍 Set City</button>
+    </div>
 
-  <div class="error-toast" id="error-toast"></div>
+    <div class="guide-city-badge" id="city-badge">
+      <div class="dot"></div>
+      <span id="city-badge-text">No city set</span>
+    </div>
 
-  <!-- Topic buttons -->
-  <div class="topics">
-    <button class="topic-btn" id="btn-landmarks" onclick="fetchTopic('landmarks')">
-      <span class="icon">🏛️</span>
-      <span class="label">Landmarks & Sights</span>
-    </button>
-    <button class="topic-btn" id="btn-culture" onclick="fetchTopic('culture')">
-      <span class="icon">🎭</span>
-      <span class="label">Culture & Traditions</span>
-    </button>
-    <button class="topic-btn" id="btn-history" onclick="fetchTopic('history')">
-      <span class="icon">📜</span>
-      <span class="label">History</span>
-    </button>
-  </div>
+    <div class="guide-error" id="error-toast"></div>
 
-  <!-- Topic spinner -->
-  <div class="spinner" id="topic-spinner">
-    <div class="spin-ring"></div>
-    Researching your city…
-  </div>
-
-  <!-- Result box -->
-  <div id="result-box">
-    <div class="result-header">
-      <div id="result-title"></div>
-      <button class="speak-btn" id="speak-result-btn" onclick="speakResult()">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
-          <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
-          <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
-        </svg>
-        Speak
+    <div class="guide-topics">
+      <button class="guide-topic-btn" id="btn-landmarks" onclick="fetchTopic('landmarks')">
+        <span class="icon">🏛️</span>
+        <span class="label">Landmarks & Sights</span>
+      </button>
+      <button class="guide-topic-btn" id="btn-culture" onclick="fetchTopic('culture')">
+        <span class="icon">🎭</span>
+        <span class="label">Culture & Traditions</span>
+      </button>
+      <button class="guide-topic-btn" id="btn-history" onclick="fetchTopic('history')">
+        <span class="icon">📜</span>
+        <span class="label">History</span>
       </button>
     </div>
-    <div id="result-content"></div>
+
+    <div class="loading-pulse" id="topic-spinner" style="display:none; max-width:860px; margin:0 auto;">
+      <div class="dot"></div><div class="dot"></div><div class="dot"></div>
+      Researching your city…
+    </div>
+
+    <div class="result-card" id="result-box" style="display:none;">
+      <h4 id="result-title"></h4>
+      <div class="result-meta">
+        <button class="speak-btn" id="speak-result-btn" onclick="speakResult()">🔊 Speak</button>
+      </div>
+      <div id="result-content"></div>
+    </div>
+
+    <div class="guide-divider">Ask anything</div>
+
+    <div class="guide-chat-wrap">
+      <div class="guide-chat-label">Free-form questions about this city</div>
+
+      <div class="suggested-qs">
+        <button class="suggested-q" onclick="useSuggested('Where can I eat cheaply like a local?')">🍜 Cheap local food?</button>
+        <button class="suggested-q" onclick="useSuggested('What are the best hidden spots tourists miss?')">💎 Hidden spots?</button>
+        <button class="suggested-q" onclick="useSuggested('What scams should I watch out for?')">⚠️ Common scams?</button>
+      </div>
+
+      <div class="chat-messages" id="chat-messages"></div>
+
+      <div class="chat-input-row">
+        <textarea id="chat-input" rows="1"
+               placeholder="What language do they speak? Best time to visit? Local customs?"
+               onkeydown="if(event.key==='Enter' && !event.shiftKey){event.preventDefault(); sendChat();}"></textarea>
+        <button class="btn-mic" id="mic-btn" onclick="toggleMic()" title="Voice input">🎤</button>
+        <button class="btn-send" onclick="sendChat()">➤</button>
+      </div>
+    </div>
+
   </div>
-
-  <!-- Divider -->
-  <div class="divider">Ask anything</div>
-
-  <!-- Chat -->
-  <div class="chat-label">Free-form questions about this city</div>
-  <div class="chat-messages" id="chat-messages"></div>
-
-  <div class="spinner" id="chat-spinner">
-    <div class="spin-ring"></div>
-    Thinking…
-  </div>
-
-  <div class="chat-input-row">
-    <input id="chat-input" type="text"
-           placeholder="What language do they speak? Best time to visit? Local customs?"
-           onkeydown="if(event.key==='Enter') sendChat()" />
-    <button class="mic-btn" id="mic-btn" onclick="toggleMic()" title="Voice input">🎤</button>
-    <button class="send-btn" onclick="sendChat()">➤</button>
-  </div>
-
 </div>
-
-
 
 <script>
 // ── State ──────────────────────────────────────────────
@@ -636,20 +231,24 @@ function setCity() {
   if (!val) { showError('Please enter a city name first.'); return; }
   currentCity = val;
 
-  // Badge
   const badge = document.getElementById('city-badge');
   document.getElementById('city-badge-text').textContent = '📍 Exploring: ' + currentCity;
   badge.classList.add('visible');
 
-  // Reset
-  document.getElementById('result-box').classList.remove('visible');
-  document.getElementById('chat-messages').innerHTML = '';
-  document.querySelectorAll('.topic-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('result-box').style.display = 'none';
+  document.querySelectorAll('.guide-topic-btn').forEach(b => b.classList.remove('active'));
 
-  // Flash border
-  const inp = document.getElementById('city-input');
-  inp.style.borderColor = 'var(--green)';
-  setTimeout(() => inp.style.borderColor = '', 1600);
+  const box = document.getElementById('chat-messages');
+  box.innerHTML = '';
+  const welcome = document.createElement('div');
+  welcome.className = 'msg bot';
+  welcome.innerHTML = '<div class="msg-avatar">🧭</div><div class="msg-content"><div class="msg-bubble">Ready when you are — ask me anything about <strong>' +
+    escapeGuideHtml(currentCity) + '</strong>, or pick a topic above.</div></div>';
+  box.appendChild(welcome);
+}
+
+function escapeGuideHtml(t) {
+  return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
 function ensureCity() {
@@ -666,10 +265,10 @@ function ensureCity() {
 async function fetchTopic(topic) {
   if (!ensureCity()) return;
 
-  document.querySelectorAll('.topic-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.guide-topic-btn').forEach(b => b.classList.remove('active'));
   document.getElementById('btn-' + topic).classList.add('active');
-  document.getElementById('result-box').classList.remove('visible');
-  document.getElementById('topic-spinner').classList.add('visible');
+  document.getElementById('result-box').style.display = 'none';
+  document.getElementById('topic-spinner').style.display = 'flex';
   stopAudio();
 
   try {
@@ -685,20 +284,24 @@ async function fetchTopic(topic) {
     document.getElementById('result-title').textContent =
       meta.emoji + ' ' + meta.label + ' — ' + currentCity;
     document.getElementById('result-content').textContent = data.reply;
-    document.getElementById('result-box').classList.add('visible');
+    document.getElementById('result-box').style.display = 'block';
 
-    // Reset speak button
     const sb = document.getElementById('speak-result-btn');
-    sb.classList.remove('playing');
-    sb.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg> Speak`;
+    sb.classList.remove('speaking');
+    sb.textContent = '🔊 Speak';
   } catch (e) {
     showError('Something went wrong. Please try again.');
   } finally {
-    document.getElementById('topic-spinner').classList.remove('visible');
+    document.getElementById('topic-spinner').style.display = 'none';
   }
 }
 
 // ── Chat ───────────────────────────────────────────────
+function useSuggested(q) {
+  document.getElementById('chat-input').value = q;
+  sendChat();
+}
+
 async function sendChat() {
   const input   = document.getElementById('chat-input');
   const message = input.value.trim();
@@ -707,52 +310,93 @@ async function sendChat() {
 
   input.value = '';
   appendMsg('user', message);
-  document.getElementById('chat-spinner').classList.add('visible');
+
+  const box = document.getElementById('chat-messages');
+  const loadingId = 'guide-loading-' + Date.now();
+  const loadingDiv = document.createElement('div');
+  loadingDiv.className = 'msg bot';
+  loadingDiv.id = loadingId;
+  loadingDiv.innerHTML = '<div class="msg-avatar">🧭</div><div class="msg-content"><div class="msg-bubble" id="'+loadingId+'-bubble"><div class="loading-pulse" style="padding:0"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div></div></div>';
+  box.appendChild(loadingDiv);
+  box.scrollTop = box.scrollHeight;
 
   try {
-    const res  = await fetch('/api/guide', {
+    const res = await fetch('/api/guide', {
       method:  'POST',
       headers: { 'Content-Type': 'application/json' },
       body:    JSON.stringify({ city: currentCity, message })
     });
-    const data = await res.json();
-    if (data.error) { showError(data.error); return; }
-    appendMsg('assistant', data.reply);
+
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(data.error || 'Server error');
+    }
+
+    // Non-streaming JSON error path (shouldn't normally happen for the message branch)
+    const contentType = res.headers.get('content-type') || '';
+    if (contentType.includes('application/json')) {
+      const data = await res.json();
+      if (data.error) throw new Error(data.error);
+      document.getElementById(loadingId)?.remove();
+      appendMsg('bot', data.reply);
+      return;
+    }
+
+    if (!res.body) throw new Error('Server error');
+
+    const bubble  = document.getElementById(loadingId + '-bubble');
+    const reader  = res.body.getReader();
+    const decoder = new TextDecoder();
+    let fullText  = '';
+    let first     = true;
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const chunk = decoder.decode(value, { stream: true });
+      fullText += chunk;
+      if (first) { bubble.innerHTML = ''; first = false; }
+      bubble.textContent = fullText;
+      box.scrollTop = box.scrollHeight;
+    }
+
+    document.getElementById(loadingId)?.remove();
+    appendMsg('bot', fullText || '⚠️ Something went wrong.');
   } catch (e) {
-    showError('Something went wrong. Please try again.');
-  } finally {
-    document.getElementById('chat-spinner').classList.remove('visible');
+    document.getElementById(loadingId)?.remove();
+    showError(e.message || 'Something went wrong. Please try again.');
   }
 }
 
 function appendMsg(role, text) {
   const box = document.getElementById('chat-messages');
 
-  if (role === 'user') {
-    const div = document.createElement('div');
-    div.className = 'msg user';
-    div.textContent = text;
-    box.appendChild(div);
-  } else {
-    // assistant: wrap in row with speak button
-    const row = document.createElement('div');
-    row.className = 'msg-row';
+  const row = document.createElement('div');
+  row.className = 'msg ' + role;
 
-    const div = document.createElement('div');
-    div.className = 'msg assistant';
-    div.textContent = text;
+  const avatar = document.createElement('div');
+  avatar.className = 'msg-avatar';
+  avatar.textContent = role === 'user' ? 'U' : '🧭';
 
+  const content = document.createElement('div');
+  content.className = 'msg-content';
+
+  const bubble = document.createElement('div');
+  bubble.className = 'msg-bubble';
+  bubble.textContent = text;
+  content.appendChild(bubble);
+
+  if (role === 'bot') {
     const speakBtn = document.createElement('button');
-    speakBtn.className = 'msg-speak';
-    speakBtn.title = 'Listen';
-    speakBtn.innerHTML = '🔊';
+    speakBtn.className = 'speak-btn';
+    speakBtn.textContent = '🔊 Listen';
     speakBtn.onclick = () => speakText(text, speakBtn);
-
-    row.appendChild(div);
-    row.appendChild(speakBtn);
-    box.appendChild(row);
+    content.appendChild(speakBtn);
   }
 
+  row.appendChild(avatar);
+  row.appendChild(content);
+  box.appendChild(row);
   box.scrollTop = box.scrollHeight;
 }
 
@@ -765,20 +409,17 @@ function stopAudio() {
 }
 
 async function speakText(text, triggerBtn) {
-  // If already playing this source, stop it
-  if (triggerBtn.classList.contains('playing')) {
+  if (triggerBtn.classList.contains('speaking')) {
     stopAudio();
-    triggerBtn.classList.remove('playing');
-    triggerBtn.innerHTML = triggerBtn.dataset.origIcon || '🔊';
+    triggerBtn.classList.remove('speaking');
+    triggerBtn.textContent = triggerBtn.dataset.origLabel || '🔊 Listen';
     return;
   }
 
   stopAudio();
-
-  // Save original icon
-  triggerBtn.dataset.origIcon = triggerBtn.innerHTML;
-  triggerBtn.classList.add('playing');
-  triggerBtn.innerHTML = '⏹';
+  triggerBtn.dataset.origLabel = triggerBtn.textContent;
+  triggerBtn.classList.add('speaking');
+  triggerBtn.textContent = '⏹ Stop';
 
   try {
     const res = await fetch('/api/tts', {
@@ -794,22 +435,22 @@ async function speakText(text, triggerBtn) {
     currentAudio = audio;
 
     audio.onended = () => {
-      triggerBtn.classList.remove('playing');
-      triggerBtn.innerHTML = triggerBtn.dataset.origIcon || '🔊';
+      triggerBtn.classList.remove('speaking');
+      triggerBtn.textContent = triggerBtn.dataset.origLabel || '🔊 Listen';
       URL.revokeObjectURL(url);
       currentAudio = null;
     };
     audio.onerror = () => {
-      triggerBtn.classList.remove('playing');
-      triggerBtn.innerHTML = triggerBtn.dataset.origIcon || '🔊';
+      triggerBtn.classList.remove('speaking');
+      triggerBtn.textContent = triggerBtn.dataset.origLabel || '🔊 Listen';
       showError('Audio playback failed.');
       currentAudio = null;
     };
 
     audio.play();
   } catch (e) {
-    triggerBtn.classList.remove('playing');
-    triggerBtn.innerHTML = triggerBtn.dataset.origIcon || '🔊';
+    triggerBtn.classList.remove('speaking');
+    triggerBtn.textContent = triggerBtn.dataset.origLabel || '🔊 Listen';
     showError('TTS request failed.');
   }
 }
@@ -860,7 +501,6 @@ function toggleMic() {
     isListening = false;
     micBtn.classList.remove('listening');
     micBtn.title = 'Voice input';
-    // Auto-send if something was captured
     const val = document.getElementById('chat-input').value.trim();
     if (val) sendChat();
   };
@@ -876,11 +516,9 @@ document.addEventListener('DOMContentLoaded', function() {
   const city = params.get('city');
   if (!city) return;
 
-  // Pre-fill and activate the city
   document.getElementById('city-input').value = city;
   setCity();
 
-  // Auto-send the gem question once setCity()'s reset has settled
   if (gem) {
     setTimeout(() => {
       document.getElementById('chat-input').value = `Tell me about ${gem}`;
@@ -890,5 +528,4 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 </script>
 
-</body>
-</html>
+{% endblock %}

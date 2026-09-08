@@ -9,6 +9,13 @@
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700;900&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"/>
   <link rel="stylesheet" href="{{ versioned_static('css/main.css') }}"/>
   {% block extra_css %}{% endblock %}
+  <script>
+    // Applied before paint to avoid a flash of the wrong theme.
+    (function () {
+      var saved = localStorage.getItem('gzavibe-theme');
+      if (saved === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+    })();
+  </script>
 </head>
 <body>
 
@@ -22,13 +29,13 @@
     <a href="{{ url_for('home') }}"    class="nav-link {% if request.endpoint=='home'    %}active{% endif %}">Home</a>
     <a href="{{ url_for('budget') }}"  class="nav-link {% if request.endpoint=='budget'  %}active{% endif %}">Budget</a>
     <a href="{{ url_for('gems') }}"    class="nav-link {% if request.endpoint=='gems'    %}active{% endif %}">Hidden Gems</a>
-    <a href="{{ url_for('chat') }}"    class="nav-link {% if request.endpoint=='chat'    %}active{% endif %}">AI Chat</a>
     <a href="{{ url_for('guide') }}"    class="nav-link {% if request.endpoint=='guide'  %}active{% endif %}">Guide</a>
     <a href="{{ url_for('map_view') }}" class="nav-link {% if request.endpoint=='map_view' %}active{% endif %}">Map</a>
   </div>
   <div class="nav-right">
+    <button class="theme-toggle" id="themeToggle" onclick="toggleTheme()" title="Toggle dark mode" aria-label="Toggle dark mode">🌙</button>
     <a href="{{ url_for('profile') }}" class="nav-profile">
-      <span class="avatar">{{ session.user_name[0].upper() }}</span>
+      <span class="avatar">{{ session.user_name[0].upper() if session.get('user_name') else '?' }}</span>
       <span class="nav-username">{{ session.user_name }}</span>
     </a>
     <a href="{{ url_for('logout') }}" class="nav-logout">Logout</a>
@@ -39,10 +46,11 @@
   <a href="{{ url_for('home') }}"    onclick="toggleMenu()">Home</a>
   <a href="{{ url_for('budget') }}"  onclick="toggleMenu()">Budget</a>
   <a href="{{ url_for('gems') }}"    onclick="toggleMenu()">Hidden Gems</a>
-  <a href="{{ url_for('chat') }}"    onclick="toggleMenu()">AI Chat</a>
+  <a href="{{ url_for('guide') }}"   onclick="toggleMenu()">Guide</a>
   <a href="{{ url_for('profile') }}" onclick="toggleMenu()">Profile</a>
   <a href="{{ url_for('logout') }}"  onclick="toggleMenu()">Logout</a>
   <a href="{{ url_for('map_view') }}"  onclick="toggleMenu()">Map</a>
+  <button class="theme-toggle-mobile" onclick="toggleTheme()">🌙 Toggle dark mode</button>
 </div>
 {% endif %}
 

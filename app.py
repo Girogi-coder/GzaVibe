@@ -24,6 +24,16 @@ app = Flask(__name__)
 app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'change-me-in-production')
 app.config['SQLALCHEMY_DATABASE_URI'] = os.environ.get('DATABASE_URL')
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
+# Without this, pooled connections that go stale/idle (common on Render's
+# Postgres) get handed back out as-is and fail with errors like
+# "SSL error: decryption failed or bad record mac" on the next query.
+# pool_pre_ping tests each connection before use and transparently
+# reconnects if it's dead; pool_recycle forces connections to be replaced
+# before they get old enough to be dropped by the server/proxy.
+app.config['SQLALCHEMY_ENGINE_OPTIONS'] = {
+    'pool_pre_ping': True,
+    'pool_recycle': 280,
+}
 
 db = SQLAlchemy(app)
 migrate = Migrate(app, db)
@@ -250,7 +260,7 @@ def call_gemini(prompt: str) -> str:
 
 
 def call_gemini_stream(prompt: str):
-    """Yields text chunks as they arrive — used by /api/chat for streaming."""
+    """Yields text chunks as they arrive — used by /api/guide's free-form chat for streaming."""
     if len(prompt) > 8000:
         prompt = prompt[:8000]
     for key in GEMINI_KEYS:
@@ -563,15 +573,6 @@ def gems():
     return render_template('gems.html')
 
 
-@app.route('/chat')
-@login_required
-def chat():
-    history = ChatHistory.query.filter_by(
-        user_id=session['user_id'], page='chat'
-    ).order_by(ChatHistory.timestamp.asc()).all()
-    return render_template('chat.html', history=history)
-
-
 @app.route('/map')
 @login_required
 def map_view():
@@ -595,42 +596,6 @@ def profile():
 
 
 # ── API endpoints ─────────────────────────────────────────────────────────────
-
-@app.route('/api/chat', methods=['POST'])
-@login_required
-def api_chat():
-    data    = request.json
-    message = data.get('message', '').strip()[:2000]
-    city    = data.get('city', 'unknown city').strip()[:100]
-    if not message:
-        return jsonify({'error': 'Empty message'}), 400
-
-    prompt = f"""You are GzaVibe, an expert AI travel assistant.
-The user is currently exploring: {city}
-
-Answer as a knowledgeable local guide. Be concise, practical, and friendly.
-Format your response with clear sections if needed.
-
-User question: {message}"""
-
-    user_id = session['user_id']
-
-    def generate():
-        full_reply = []
-        for chunk in call_gemini_stream(prompt):
-            full_reply.append(chunk)
-            yield chunk
-
-        # After streaming finishes, save the full conversation to DB
-        reply = ''.join(full_reply)
-        db.session.add(ChatHistory(user_id=user_id, city=city,
-                                   role='user',      message=message, page='chat'))
-        db.session.add(ChatHistory(user_id=user_id, city=city,
-                                   role='assistant', message=reply,   page='chat'))
-        db.session.commit()
-
-    return Response(stream_with_context(generate()), mimetype='text/plain')
-
 
 @app.route('/api/budget', methods=['POST'])
 @login_required
@@ -789,32 +754,6 @@ Be specific. Be opinionated. If there's a catch (cash only, hard to find, season
     return jsonify({'reply': reply, 'source': 'gemini+web' if web_results else 'gemini'})
 
 
-@app.route('/api/explore', methods=['POST'])
-@login_required
-def api_explore():
-    data = request.json
-    city = data.get('city', '').strip()[:100]
-    if not city:
-        return jsonify({'error': 'City required'}), 400
-
-    prompt = f"""You are GzaVibe, an AI travel guide.
-Give a comprehensive overview of: {city} for a first-time visitor.
-
-Cover:
-1. Quick city overview (vibe, culture, best time to visit)
-2. Top 5 must-see highlights
-3. Safety level summary
-4. Budget level (cheap/moderate/expensive city)
-5. Getting around
-6. Local customs and etiquette
-7. One hidden gem to start with
-
-Keep it engaging, practical, and inspiring."""
-
-    reply = call_gemini(prompt)
-    return jsonify({'reply': reply, 'city': city})
-
-
 @app.route('/api/guide', methods=['POST'])
 @login_required
 def api_guide():
@@ -869,15 +808,22 @@ Cover:
 Make it engaging — like a great documentary, not a textbook."""
 
     elif message:
+        # Free-form Q&A — streamed, same as the old AI Chat page.
+        user_id = session['user_id']
+
         db_result = check_local_db(message)
         if db_result:
             reply = f"📍 {db_result['name']} ({db_result['category']})\n\n{db_result['history']}"
-            db.session.add(ChatHistory(user_id=session['user_id'], city=city,
-                                       role='user',      message=message, page='guide'))
-            db.session.add(ChatHistory(user_id=session['user_id'], city=city,
-                                       role='assistant', message=reply,   page='guide'))
-            db.session.commit()
-            return jsonify({'reply': reply, 'source': 'database'})
+
+            def generate_db():
+                yield reply
+                db.session.add(ChatHistory(user_id=user_id, city=city,
+                                           role='user',      message=message, page='guide'))
+                db.session.add(ChatHistory(user_id=user_id, city=city,
+                                           role='assistant', message=reply,   page='guide'))
+                db.session.commit()
+
+            return Response(stream_with_context(generate_db()), mimetype='text/plain')
 
         prompt = f"""You are GzaVibe, an expert AI city guide with deep knowledge of {city}.
 A traveler is asking you a question about this city. Answer thoroughly and helpfully.
@@ -886,6 +832,21 @@ City: {city}
 Question: {message}
 
 Be concise but complete. Use bullet points or sections where it helps clarity."""
+
+        def generate():
+            full_reply = []
+            for chunk in call_gemini_stream(prompt):
+                full_reply.append(chunk)
+                yield chunk
+
+            reply = ''.join(full_reply)
+            db.session.add(ChatHistory(user_id=user_id, city=city,
+                                       role='user',      message=message, page='guide'))
+            db.session.add(ChatHistory(user_id=user_id, city=city,
+                                       role='assistant', message=reply,   page='guide'))
+            db.session.commit()
+
+        return Response(stream_with_context(generate()), mimetype='text/plain')
 
     else:
         return jsonify({'error': 'Provide a topic or message'}), 400
