@@ -6,7 +6,8 @@
   /* Everything below reuses the tokens defined in the site's main stylesheet
      (--ocean, --green, --yellow, --sand, --dark, --radius, --shadow, etc.)
      This block only adds the handful of pieces that don't already exist
-     there: the city badge, the topic grid, and the section divider. */
+     there: the city badge, the topic grid, the length picker, and the
+     section divider. */
 
   .guide-city-badge {
     display: none;
@@ -120,9 +121,49 @@
   }
   .guide-chat-wrap .msg-bubble { max-width: 100%; }
 
+  /* ── Length picker (short / medium / long) ── */
+  .guide-length-row {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin: 0 0 0.6rem;
+  }
+  .guide-length-row .guide-length-label {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+  .guide-length-picker {
+    display: inline-flex;
+    background: var(--sand, #f4f1ea);
+    border: 1px solid rgba(116,198,157,0.25);
+    border-radius: 999px;
+    padding: 3px;
+    gap: 2px;
+  }
+  .guide-length-btn {
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 0.35rem 0.85rem;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+  }
+  .guide-length-btn:hover { color: var(--dark); }
+  .guide-length-btn.active {
+    background: var(--ocean, #2f9bd6);
+    color: #fff;
+  }
+
   /* ── Responsive ── */
   @media (max-width: 768px) {
     .guide-topics { grid-template-columns: 1fr; }
+    .guide-length-row { flex-wrap: wrap; }
   }
 </style>
 
@@ -185,19 +226,28 @@
       <div class="guide-chat-label">Free-form questions about this city</div>
 
       <div class="suggested-qs">
-        <button class="suggested-q" onclick="useSuggested('Where can I eat cheaply like a local?')">🍜 Cheap local food?</button>
-        <button class="suggested-q" onclick="useSuggested('What are the best hidden spots tourists miss?')">💎 Hidden spots?</button>
-        <button class="suggested-q" onclick="useSuggested('What scams should I watch out for?')">⚠️ Common scams?</button>
+        <button class="suggested-q" onclick="guideUseSuggested('Where can I eat cheaply like a local?')">🍜 Cheap local food?</button>
+        <button class="suggested-q" onclick="guideUseSuggested('What are the best hidden spots tourists miss?')">💎 Hidden spots?</button>
+        <button class="suggested-q" onclick="guideUseSuggested('What scams should I watch out for?')">⚠️ Common scams?</button>
       </div>
 
       <div class="chat-messages" id="chat-messages"></div>
 
+      <div class="guide-length-row">
+        <span class="guide-length-label">Answer length:</span>
+        <div class="guide-length-picker" id="length-picker">
+          <button type="button" class="guide-length-btn" data-length="short" onclick="selectLength('short')">Short</button>
+          <button type="button" class="guide-length-btn active" data-length="medium" onclick="selectLength('medium')">Medium</button>
+          <button type="button" class="guide-length-btn" data-length="long" onclick="selectLength('long')">Long</button>
+        </div>
+      </div>
+
       <div class="chat-input-row">
         <textarea id="chat-input" rows="1"
                placeholder="What language do they speak? Best time to visit? Local customs?"
-               onkeydown="if(event.key==='Enter' && !event.shiftKey){event.preventDefault(); sendChat();}"></textarea>
+               onkeydown="if(event.key==='Enter' && !event.shiftKey){event.preventDefault(); guideSendChat();}"></textarea>
         <button class="btn-mic" id="mic-btn" onclick="toggleMic()" title="Voice input">🎤</button>
-        <button class="btn-send" onclick="sendChat()">➤</button>
+        <button class="btn-send" onclick="guideSendChat()">➤</button>
       </div>
     </div>
 
@@ -207,6 +257,7 @@
 <script>
 // ── State ──────────────────────────────────────────────
 let currentCity   = '';
+let currentLength = 'medium';  // 'short' | 'medium' | 'long'
 let currentAudio  = null;   // active HTMLAudioElement
 let recognition   = null;   // SpeechRecognition instance
 let isListening   = false;
@@ -223,6 +274,14 @@ function showError(msg) {
   el.textContent = msg;
   el.classList.add('visible');
   setTimeout(() => el.classList.remove('visible'), 4000);
+}
+
+// ── Length picker ──────────────────────────────────────
+function selectLength(len) {
+  currentLength = len;
+  document.querySelectorAll('.guide-length-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.length === len);
+  });
 }
 
 // ── City ───────────────────────────────────────────────
@@ -275,7 +334,7 @@ async function fetchTopic(topic) {
     const res  = await fetch('/api/guide', {
       method:  'POST',
       headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify({ city: currentCity, topic })
+      body:    JSON.stringify({ city: currentCity, topic, length: currentLength })
     });
     const data = await res.json();
     if (data.error) { showError(data.error); return; }
@@ -297,12 +356,18 @@ async function fetchTopic(topic) {
 }
 
 // ── Chat ───────────────────────────────────────────────
-function useSuggested(q) {
+// NOTE: renamed from sendChat/useSuggested -> guideSendChat/guideUseSuggested
+// to avoid a global-scope collision with the identically named functions
+// defined in main.js (used by the separate /chat page). Both files declare
+// `function sendChat() {...}` in global scope, so whichever script parses
+// last silently overwrites the other, which was why the Send button on
+// this page appeared to do nothing.
+function guideUseSuggested(q) {
   document.getElementById('chat-input').value = q;
-  sendChat();
+  guideSendChat();
 }
 
-async function sendChat() {
+async function guideSendChat() {
   const input   = document.getElementById('chat-input');
   const message = input.value.trim();
   if (!message) return;
@@ -324,7 +389,7 @@ async function sendChat() {
     const res = await fetch('/api/guide', {
       method:  'POST',
       headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify({ city: currentCity, message })
+      body:    JSON.stringify({ city: currentCity, message, length: currentLength })
     });
 
     if (!res.ok) {
@@ -502,7 +567,7 @@ function toggleMic() {
     micBtn.classList.remove('listening');
     micBtn.title = 'Voice input';
     const val = document.getElementById('chat-input').value.trim();
-    if (val) sendChat();
+    if (val) guideSendChat();
   };
 
   recognition.start();
@@ -522,7 +587,7 @@ document.addEventListener('DOMContentLoaded', function() {
   if (gem) {
     setTimeout(() => {
       document.getElementById('chat-input').value = `Tell me about ${gem}`;
-      sendChat();
+      guideSendChat();
     }, 150);
   }
 });

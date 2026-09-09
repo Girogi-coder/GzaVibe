@@ -2,7 +2,7 @@ import requests
 from flask import Flask, render_template, request, jsonify, session, redirect, url_for, flash,  Response, stream_with_context
 from flask_sqlalchemy import SQLAlchemy
 from werkzeug.security import generate_password_hash, check_password_hash
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, time
 import google.genai as genai
 import io
 import os
@@ -16,6 +16,12 @@ from flask_migrate import Migrate
 from bs4 import BeautifulSoup
 import re
 import json
+import smtplib
+from email.mime.text import MIMEText
+import time as time_module
+
+
+
 
 load_dotenv(dotenv_path=os.path.join(os.path.dirname(__file__), '.env'))
 
@@ -241,43 +247,52 @@ class AppUser(db.Model):
 
 GEMINI_KEYS = [v for k, v in os.environ.items() if k.startswith('GEMINI_KEY_') and v]
 
-def call_gemini(prompt: str) -> str:
-    """Non-streaming — used by routes that need the full text at once."""
+import time as time_module
+
+def call_gemini(prompt: str, max_retries_per_key: int = 2) -> str:
     if len(prompt) > 8000:
         prompt = prompt[:8000]
     for key in GEMINI_KEYS:
-        try:
-            client = genai.Client(api_key=key)
-            response = client.models.generate_content(
-                model='gemini-2.5-flash',
-                contents=prompt
-            )
-            return response.text
-        except Exception as e:
-            print(f'[Gemini] Key failed: {e}')
-            continue
+        for attempt in range(max_retries_per_key):
+            try:
+                client = genai.Client(api_key=key)
+                response = client.models.generate_content(
+                    model='gemini-2.5-flash',
+                    contents=prompt
+                )
+                return response.text
+            except Exception as e:
+                print(f'[Gemini] Key failed (attempt {attempt+1}): {e}')
+                if '503' in str(e) and attempt < max_retries_per_key - 1:
+                    time_module.sleep(2 ** attempt)
+                    continue
+                break
     return "All API keys exhausted or unavailable. Please try again later."
 
 
-def call_gemini_stream(prompt: str):
-    """Yields text chunks as they arrive — used by /api/guide's free-form chat for streaming."""
+def call_gemini_stream(prompt: str, max_retries_per_key: int = 2):
     if len(prompt) > 8000:
         prompt = prompt[:8000]
     for key in GEMINI_KEYS:
-        try:
-            client = genai.Client(api_key=key)
-            stream = client.models.generate_content_stream(
-                model='gemini-2.5-flash',
-                contents=prompt
-            )
-            for chunk in stream:
-                if chunk.text:
-                    yield chunk.text
-            return
-        except Exception as e:
-            print(f'[Gemini] Key failed: {e}')
-            continue
+        for attempt in range(max_retries_per_key):
+            try:
+                client = genai.Client(api_key=key)
+                stream = client.models.generate_content_stream(
+                    model='gemini-2.5-flash',
+                    contents=prompt
+                )
+                for chunk in stream:
+                    if chunk.text:
+                        yield chunk.text
+                return
+            except Exception as e:
+                print(f'[Gemini] Key failed (attempt {attempt+1}): {e}')
+                if '503' in str(e) and attempt < max_retries_per_key - 1:
+                    time_module.sleep(2 ** attempt)
+                    continue
+                break
     yield "All API keys exhausted or unavailable. Please try again later."
+
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
@@ -457,6 +472,18 @@ def register():
 def logout():
     session.clear()
     return redirect(url_for('login'))
+
+
+def send_verification_email(to_email, code):
+    msg = MIMEText(f"Your LocalScout verification code is: {code}\nIt expires in 10 minutes.")
+    msg['Subject'] = 'Your Verification Code'
+    msg['From'] = os.environ['GMAIL_ADDRESS']
+    msg['To'] = to_email
+
+    with smtplib.SMTP('smtp.gmail.com', 587) as server:
+        server.starttls()
+        server.login(os.environ['GMAIL_ADDRESS'], os.environ['GMAIL_APP_PASSWORD'])
+        server.send_message(msg)
 
 
 @app.route('/forgot-password', methods=['GET', 'POST'])
@@ -754,50 +781,84 @@ Be specific. Be opinionated. If there's a catch (cash only, hard to find, season
     return jsonify({'reply': reply, 'source': 'gemini+web' if web_results else 'gemini'})
 
 
-@app.route('/api/guide', methods=['POST'])
-@login_required
-def api_guide():
-    data    = request.json
-    city    = data.get('city', '').strip()[:100]
-    topic   = data.get('topic', '').strip()
-    message = data.get('message', '').strip()[:2000]
+# --- Length control -------------------------------------------------------
+# Maps the user's chosen length to a word-count target and how much depth
+# the answer should go into. Keeping this as a dict makes it trivial to
+# add a 4th tier later (e.g. "bullet") without touching the prompt logic.
 
-    if not city:
-        return jsonify({'error': 'City required'}), 400
+LENGTH_SPECS = {
+    'short': {
+        'words': '100-150 words',
+        'depth': 'Cover only the 2-3 most important points. Skip minor details.',
+    },
+    'medium': {
+        'words': '300-400 words',
+        'depth': 'Cover the main points with brief, useful detail on each.',
+    },
+    'long': {
+        'words': '900-1200 words',
+        'depth': 'Cover every point below in full, with specific, practical detail.',
+    },
+}
+
+# Shared style rules injected into every prompt so the model doesn't sound
+# like a chatbot: no "as an AI" disclaimers, no hedging, no meta-commentary
+# about being unable to browse the web, etc.
+STYLE_RULES = """Style rules (follow strictly):
+- Never mention that you are an AI, a language model, or GzaVibe's assistant persona breaking character.
+- Never add disclaimers like "I don't have real-time data" or "please verify this information."
+- Do not apologize or hedge. Write with the confidence of a local expert.
+- Do not restate the question or the instructions back to the reader.
+- Do not use meta-phrases like "In this guide" or "As requested."
+- Write in plain, natural prose. Use short paragraphs or bullet points only where they genuinely aid clarity — don't force a rigid template.
+- Stay strictly within the requested word count."""
+
+
+def build_prompt(topic, city, length):
+    spec = LENGTH_SPECS.get(length, LENGTH_SPECS['medium'])
 
     if topic == 'landmarks':
-        prompt = f"""You are GzaVibe's expert city guide.
-Give a rich, detailed guide to the top landmarks and sights of {city}.
+        return f"""You are GzaVibe's expert city guide, deeply familiar with {city}.
 
-Cover:
-1. The 5 most iconic landmarks (history, what to expect, best time to visit)
+Write a guide to the top landmarks and sights of {city}.
+
+Depending on space, touch on:
+1. The most iconic landmarks (what to expect, best time to visit)
 2. Lesser-known but unmissable sights
 3. Practical tips (entry fees, opening hours, how to get there)
 4. Best photo spots
 5. How to plan a sightseeing day efficiently
 
-Be specific, vivid, and practical."""
+{spec['depth']}
+Target length: {spec['words']}.
 
-    elif topic == 'culture':
-        prompt = f"""You are GzaVibe's expert city guide.
-Give a deep, engaging overview of the culture and traditions of {city}.
+{STYLE_RULES}"""
 
-Cover:
+    if topic == 'culture':
+        return f"""You are GzaVibe's expert city guide, deeply familiar with {city}.
+
+Write an engaging overview of the culture and traditions of {city}.
+
+Depending on space, touch on:
 1. Core cultural values and local mindset
-2. Traditions, customs, and etiquette tourists should know
+2. Traditions, customs, and etiquette travelers should know
 3. Religion and its role in daily life
-4. Arts, music, and creative scene
+4. Arts, music, and the creative scene
 5. Local dress code and social norms
 6. How locals spend their day (work/life rhythm)
 7. Do's and don'ts for respectful travel
 
-Be insightful and authentic."""
+{spec['depth']}
+Target length: {spec['words']}.
 
-    elif topic == 'history':
-        prompt = f"""You are GzaVibe's expert city guide.
-Tell the compelling history of {city} in a way that brings it alive for a traveler.
+{STYLE_RULES}"""
 
-Cover:
+    if topic == 'history':
+        return f"""You are GzaVibe's expert city guide, deeply familiar with {city}.
+
+Tell the history of {city} in a way that brings it alive for a traveler — like a documentary, not a textbook.
+
+Depending on space, touch on:
 1. Ancient or founding origins
 2. Key historical turning points and eras
 3. Famous historical figures connected to the city
@@ -805,9 +866,47 @@ Cover:
 5. Historical sites where travelers can feel this history firsthand
 6. Interesting or surprising historical facts
 
-Make it engaging — like a great documentary, not a textbook."""
+{spec['depth']}
+Target length: {spec['words']}.
 
-    elif message:
+{STYLE_RULES}"""
+
+    return None
+
+
+def build_qa_prompt(city, message, length):
+    spec = LENGTH_SPECS.get(length, LENGTH_SPECS['medium'])
+    return f"""You are GzaVibe, an expert city guide with deep knowledge of {city}.
+
+A traveler is asking:
+"{message}"
+
+Answer thoroughly but stay within the target length. Use bullet points or short sections only where they genuinely help clarity.
+
+{spec['depth']}
+Target length: {spec['words']}.
+
+{STYLE_RULES}"""
+
+
+@app.route('/api/guide', methods=['POST'])
+@login_required
+def api_guide():
+    data    = request.json
+    city    = data.get('city', '').strip()[:100]
+    topic   = data.get('topic', '').strip()
+    message = data.get('message', '').strip()[:2000]
+    length  = data.get('length', 'medium').strip().lower()
+
+    if length not in LENGTH_SPECS:
+        length = 'medium'
+
+    if not city:
+        return jsonify({'error': 'City required'}), 400
+
+    prompt = build_prompt(topic, city, length)
+
+    if prompt is None and message:
         # Free-form Q&A — streamed, same as the old AI Chat page.
         user_id = session['user_id']
 
@@ -825,17 +924,11 @@ Make it engaging — like a great documentary, not a textbook."""
 
             return Response(stream_with_context(generate_db()), mimetype='text/plain')
 
-        prompt = f"""You are GzaVibe, an expert AI city guide with deep knowledge of {city}.
-A traveler is asking you a question about this city. Answer thoroughly and helpfully.
-
-City: {city}
-Question: {message}
-
-Be concise but complete. Use bullet points or sections where it helps clarity."""
+        qa_prompt = build_qa_prompt(city, message, length)
 
         def generate():
             full_reply = []
-            for chunk in call_gemini_stream(prompt):
+            for chunk in call_gemini_stream(qa_prompt):
                 full_reply.append(chunk)
                 yield chunk
 
@@ -848,14 +941,14 @@ Be concise but complete. Use bullet points or sections where it helps clarity.""
 
         return Response(stream_with_context(generate()), mimetype='text/plain')
 
-    else:
+    elif prompt is None:
         return jsonify({'error': 'Provide a topic or message'}), 400
 
     reply = call_gemini(prompt)
     db.session.add(ChatHistory(
         user_id=session['user_id'], city=city,
         role='user',
-        message=message if message else f'[{topic.upper()} guide request]',
+        message=message if message else f'[{topic.upper()} guide request, {length}]',
         page='guide'
     ))
     db.session.add(ChatHistory(
