@@ -25,13 +25,36 @@
 
 /* ── Reset ── */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-html { scroll-behavior: smooth; }
+html { scroll-behavior: smooth; width: 100%; overflow-x: hidden; }
 body {
   font-family: 'DM Sans', sans-serif;
   background: var(--sand);
   color: var(--text);
   min-height: 100vh;
+  width: 100%;
+  min-width: 0;
   overflow-x: hidden;
+}
+
+/* Global mobile-safety rules (Step 4 / 12 of responsive guide) */
+img {
+  max-width: 100%;
+  height: auto;
+}
+button,
+input,
+textarea,
+select {
+  max-width: 100%;
+}
+
+/* Table overflow safety (Step 13 of responsive guide) */
+.table-container {
+  width: 100%;
+  overflow-x: auto;
+}
+.table-container table {
+  min-width: 600px;
 }
 
 /* ── Navbar ── */
@@ -817,6 +840,8 @@ body {
   .history-item { padding: 0.85rem 1rem; }
 
   .result-card h4 { font-size: 1rem; }
+
+  .card img { height: 180px; }
 }
 
 /* Large desktop refinement */
