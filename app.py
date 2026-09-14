@@ -19,9 +19,8 @@ import json
 import smtplib
 from email.mime.text import MIMEText
 import time as time_module
-
-
-
+import itertools
+import uuid
 
 load_dotenv(dotenv_path=os.path.join(os.path.dirname(__file__), '.env'))
 
@@ -245,54 +244,62 @@ class AppUser(db.Model):
 
 # ── Gemini key failover ────────────────────────────────────────────────────────
 
-GEMINI_KEYS = [v for k, v in os.environ.items() if k.startswith('GEMINI_KEY_') and v]
+GEMINI_KEYS = [(k, v) for k, v in sorted(os.environ.items()) if k.startswith('GEMINI_KEY_') and v]
+# GEMINI_KEYS is now a list of (name, value) tuples, e.g. [("GEMINI_KEY_1", "abc..."), ...]
 
-import time as time_module
+_key_cycle_start = itertools.count()  # simple rotating offset across calls
 
-def call_gemini(prompt: str, max_retries_per_key: int = 2) -> str:
+def _classify_error(e: Exception) -> str:
+    s = str(e)
+    if '429' in s or 'RESOURCE_EXHAUSTED' in s:
+        return 'quota_exceeded'
+    if '503' in s or 'UNAVAILABLE' in s:
+        return 'unavailable'
+    if '401' in s or '403' in s or 'PERMISSION_DENIED' in s or 'API_KEY_INVALID' in s:
+        return 'auth_error'
+    return 'unknown_error'
+
+def _ordered_keys():
+    """Rotate the starting key each call so load spreads across all keys
+    instead of always hammering key_1 first."""
+    if not GEMINI_KEYS:
+        return []
+    offset = next(_key_cycle_start) % len(GEMINI_KEYS)
+    return GEMINI_KEYS[offset:] + GEMINI_KEYS[:offset]
+
+def call_gemini(prompt: str, max_retries_per_key: int = 2, max_total_seconds: float = 15.0) -> str:
     if len(prompt) > 8000:
         prompt = prompt[:8000]
-    for key in GEMINI_KEYS:
+
+    start = time_module.monotonic()
+
+    for key_name, key_value in _ordered_keys():
+        if time_module.monotonic() - start > max_total_seconds:
+            print(f'[Gemini] Aborting: exceeded {max_total_seconds}s time budget before trying {key_name}')
+            break
+
         for attempt in range(max_retries_per_key):
             try:
-                client = genai.Client(api_key=key)
+                client = genai.Client(api_key=key_value)
                 response = client.models.generate_content(
                     model='gemini-2.5-flash',
                     contents=prompt
                 )
+                print(f'[Gemini] {key_name} SUCCESS (attempt {attempt+1})')
                 return response.text
+
             except Exception as e:
-                print(f'[Gemini] Key failed (attempt {attempt+1}): {e}')
-                if '503' in str(e) and attempt < max_retries_per_key - 1:
+                error_type = _classify_error(e)
+                print(f'[Gemini] {key_name} FAILED (attempt {attempt+1}) type={error_type} error={e}')
+
+                if error_type == 'unavailable' and attempt < max_retries_per_key - 1:
                     time_module.sleep(2 ** attempt)
                     continue
+                # quota_exceeded, auth_error, unknown_error, or out of retries -> next key
                 break
+
+    print('[Gemini] All keys exhausted')
     return "All API keys exhausted or unavailable. Please try again later."
-
-
-def call_gemini_stream(prompt: str, max_retries_per_key: int = 2):
-    if len(prompt) > 8000:
-        prompt = prompt[:8000]
-    for key in GEMINI_KEYS:
-        for attempt in range(max_retries_per_key):
-            try:
-                client = genai.Client(api_key=key)
-                stream = client.models.generate_content_stream(
-                    model='gemini-2.5-flash',
-                    contents=prompt
-                )
-                for chunk in stream:
-                    if chunk.text:
-                        yield chunk.text
-                return
-            except Exception as e:
-                print(f'[Gemini] Key failed (attempt {attempt+1}): {e}')
-                if '503' in str(e) and attempt < max_retries_per_key - 1:
-                    time_module.sleep(2 ** attempt)
-                    continue
-                break
-    yield "All API keys exhausted or unavailable. Please try again later."
-
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
@@ -455,7 +462,12 @@ def register():
         name     = request.form.get('name', '').strip()
         email    = request.form.get('email', '').strip()
         password = request.form.get('password', '')
-        if User.query.filter_by(email=email).first():
+
+        if not name or not email or not password:
+            flash('Name, email, and password are all required.', 'error')
+        elif len(password) < 8:
+            flash('Password must be at least 8 characters.', 'error')
+        elif User.query.filter_by(email=email).first():
             flash('Email already registered.', 'error')
         else:
             user = User(name=name, email=email,
@@ -465,6 +477,7 @@ def register():
             session['user_id']   = user.id
             session['user_name'] = user.name
             return redirect(url_for('home'))
+
     return render_template('register.html')
 
 
@@ -624,6 +637,8 @@ def profile():
 
 # ── API endpoints ─────────────────────────────────────────────────────────────
 
+# ── Existing multi-day routes (unchanged) ──────────────────────────────
+
 @app.route('/api/budget', methods=['POST'])
 @login_required
 def api_budget():
@@ -687,6 +702,75 @@ def api_budget_structured():
     db.session.commit()
     return jsonify({'reply': reply})
 
+
+# ── New Quick Hours routes ──────────────────────────────────────────────
+
+@app.route('/api/quickplan', methods=['POST'])
+@login_required
+def api_quickplan():
+    """Markdown fallback for a short, time-boxed plan (used if the
+    structured JSON call in api_quickplan_structured fails to parse)."""
+    data   = request.json
+    city   = data.get('city', '').strip()[:100]
+    budget = data.get('budget', '20')
+    hours  = data.get('hours', '3')
+    start  = data.get('start', '14:00')
+    if not city:
+        return jsonify({'error': 'City required'}), 400
+
+    prompt = f"""You are a budget travel expert for GzaVibe.
+Create a short, time-boxed plan for {hours} hours in {city}, starting at {start}.
+Total budget for this outing: ${budget} USD.
+
+Include:
+1. 3-5 specific stops (walking or short-hop distance apart) with realistic timing
+2. What to eat or drink if a meal/snack window falls in this timeframe
+3. Cheapest way to get between stops
+4. One quick money-saving tip
+5. Total estimated cost for the outing
+
+Be specific with actual place names and prices. Keep it realistic for the
+time available — don't overpack it."""
+
+    reply = call_gemini(prompt)
+    db.session.add(ChatHistory(user_id=session['user_id'], city=city,
+                               role='user', message=f'[QUICK PLAN REQUEST] {hours}h from {start}, ${budget}', page='budget'))
+    db.session.add(ChatHistory(user_id=session['user_id'], city=city,
+                               role='assistant', message=reply, page='budget'))
+    db.session.commit()
+    return jsonify({'reply': reply})
+
+
+@app.route('/api/quickplan_structured', methods=['POST'])
+@login_required
+def api_quickplan_structured():
+    """Structured JSON plan for a short (couple-of-hours) outing.
+    Mirrors api_budget_structured but keyed on hours/start instead of
+    days/wake."""
+    data   = request.json
+    city   = data.get('city', '').strip()[:100]
+    budget = data.get('budget', '20')
+    hours  = data.get('hours', '3')
+    start  = data.get('start', '14:00')
+    prompt = data.get('prompt', '')
+
+    if not city or not prompt:
+        return jsonify({'error': 'city and prompt are required'}), 400
+
+    reply = call_gemini(prompt)
+
+    db.session.add(ChatHistory(
+        user_id=session['user_id'], city=city,
+        role='user',
+        message=f'[QUICK HOURS PLAN REQUEST] {hours}h starting {start}, ${budget} budget',
+        page='budget'
+    ))
+    db.session.add(ChatHistory(
+        user_id=session['user_id'], city=city,
+        role='assistant', message=reply, page='budget'
+    ))
+    db.session.commit()
+    return jsonify({'reply': reply})
 @app.route('/api/gems', methods=['POST'])
 @login_required
 def api_gems():
@@ -788,15 +872,15 @@ Be specific. Be opinionated. If there's a catch (cash only, hard to find, season
 
 LENGTH_SPECS = {
     'short': {
-        'words': '100-150 words',
+        'words': '50-100 words',
         'depth': 'Cover only the 2-3 most important points. Skip minor details.',
     },
     'medium': {
-        'words': '300-400 words',
+        'words': '200-250 words',
         'depth': 'Cover the main points with brief, useful detail on each.',
     },
     'long': {
-        'words': '900-1200 words',
+        'words': '400-450 words',
         'depth': 'Cover every point below in full, with specific, practical detail.',
     },
 }
@@ -925,6 +1009,43 @@ def api_guide():
             return Response(stream_with_context(generate_db()), mimetype='text/plain')
 
         qa_prompt = build_qa_prompt(city, message, length)
+
+
+        def call_gemini_stream(prompt: str, max_retries_per_key: int = 2, max_total_seconds: float = 15.0):
+            req_id = uuid.uuid4().hex[:8]
+            if len(prompt) > 8000:
+                prompt = prompt[:8000]
+
+            start = time_module.monotonic()
+
+            for key_name, key_value in _ordered_keys():
+                if time_module.monotonic() - start > max_total_seconds:
+                    print(f'[Gemini][{req_id}] Aborting stream: exceeded {max_total_seconds}s budget before {key_name}')
+                    break
+
+                for attempt in range(max_retries_per_key):
+                    try:
+                        client = genai.Client(api_key=key_value)
+                        stream = client.models.generate_content_stream(model='gemini-2.5-flash', contents=prompt)
+                        print(f'[Gemini][{req_id}] {key_name} STREAM STARTED (attempt {attempt + 1})')
+                        for chunk in stream:
+                            if chunk.text:
+                                yield chunk.text
+                        print(f'[Gemini][{req_id}] {key_name} STREAM COMPLETE')
+                        return
+                    except Exception as e:
+                        error_type = _classify_error(e)
+                        print(
+                            f'[Gemini][{req_id}] {key_name} FAILED (attempt {attempt + 1}) type={error_type} error={e}')
+                        if error_type == 'unavailable' and attempt < max_retries_per_key - 1:
+                            time_module.sleep(2 ** attempt)
+                            continue
+                        break
+
+            print(f'[Gemini][{req_id}] All keys exhausted (stream)')
+            yield "All API keys exhausted or unavailable. Please try again later."
+
+
 
         def generate():
             full_reply = []

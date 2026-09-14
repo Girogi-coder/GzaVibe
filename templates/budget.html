@@ -9,6 +9,12 @@
 .budget-hero h1{font-size:1.8rem;font-weight:700;margin-bottom:.4rem}
 .budget-hero p{font-size:.9rem;opacity:.75;max-width:480px;margin:0 auto}
 
+/* ── Mode tabs ── */
+.mode-tabs{display:flex;gap:8px;margin-bottom:14px}
+.mode-tab{flex:1;padding:9px 14px;border-radius:9px;border:1px solid #ddd;background:#fafafa;font-size:13px;font-weight:600;color:#666;cursor:pointer;transition:all .15s;text-align:center}
+.mode-tab.active{background:#2d6a4f;color:#fff;border-color:#2d6a4f}
+.mode-tab:hover:not(.active){border-color:#2d6a4f;color:#2d6a4f}
+
 /* ── Input panel ── */
 .input-panel{background:#fff;border:1px solid #e8e8e8;border-radius:14px;padding:1.4rem 1.5rem;margin-bottom:1.2rem;box-shadow:0 2px 8px rgba(0,0,0,.04)}
 .input-grid{display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:12px;margin-bottom:12px}
@@ -145,6 +151,8 @@
   .day-tabs{gap:6px}
   .day-tab{padding:6px 14px;font-size:12px}
   .budget-breakdown{padding:0.85rem 1rem}
+  .mode-tabs{gap:6px}
+  .mode-tab{padding:8px 10px;font-size:12px}
 }
 </style>
 
@@ -157,6 +165,12 @@
 
   <!-- Input panel -->
   <div class="input-panel">
+    <!-- Mode toggle: full multi-day trip vs a short couple-of-hours plan -->
+    <div class="mode-tabs" id="modeTabs">
+      <button type="button" class="mode-tab active" data-mode="multiday">📅 Multi-day Trip</button>
+      <button type="button" class="mode-tab" data-mode="quickhours">⏱ Quick Hours</button>
+    </div>
+
     <div class="input-grid">
       <div class="field">
         <label>City or Destination</label>
@@ -168,16 +182,28 @@
         <div class="voice-status" id="voiceStatus"></div>
       </div>
       <div class="field">
-        <label>Daily Budget (USD $)</label>
+        <label id="budgetAmountLabel">Daily Budget (USD $)</label>
         <input type="number" id="budgetAmount" value="50" min="5" placeholder="50" />
       </div>
-      <div class="field">
+
+      <!-- Multi-day fields -->
+      <div class="field" id="daysField">
         <label>Number of Days</label>
         <input type="number" id="budgetDays" value="3" min="1" max="14" placeholder="3" />
       </div>
-      <div class="field">
+      <div class="field" id="wakeField">
         <label>Wake-up Time</label>
         <input type="time" id="wakeTime" value="08:00" />
+      </div>
+
+      <!-- Quick Hours fields (hidden by default) -->
+      <div class="field" id="startField" style="display:none">
+        <label>Start Time</label>
+        <input type="time" id="quickStart" value="14:00" />
+      </div>
+      <div class="field" id="durationField" style="display:none">
+        <label>Duration (hours)</label>
+        <input type="number" id="quickDuration" value="3" min="1" max="12" step="0.5" placeholder="3" />
       </div>
     </div>
     <div class="bottom-row">
@@ -206,6 +232,26 @@
 </div>
 
 <script>
+/* ═══════════════════════════════════════════════════════
+   MODE TOGGLE — Multi-day vs Quick Hours
+══════════════════════════════════════════════════════════ */
+let currentMode = 'multiday';
+
+document.getElementById('modeTabs').addEventListener('click', (e) => {
+  const tab = e.target.closest('.mode-tab');
+  if (!tab) return;
+  currentMode = tab.dataset.mode;
+  document.querySelectorAll('.mode-tab').forEach(t => t.classList.toggle('active', t === tab));
+
+  const isQuick = currentMode === 'quickhours';
+  document.getElementById('daysField').style.display     = isQuick ? 'none' : '';
+  document.getElementById('wakeField').style.display     = isQuick ? 'none' : '';
+  document.getElementById('startField').style.display    = isQuick ? '' : 'none';
+  document.getElementById('durationField').style.display = isQuick ? '' : 'none';
+  document.getElementById('budgetAmountLabel').textContent = isQuick ? 'Budget for This Outing (USD $)' : 'Daily Budget (USD $)';
+  document.getElementById('budgetAmount').value = isQuick ? 20 : 50;
+});
+
 /* ═══════════════════════════════════════════════════════
    WIRE UP BUTTONS
 ══════════════════════════════════════════════════════════ */
@@ -322,7 +368,7 @@ function speakFullDay(dayIdx) {
   let text=`Day ${day.day}: ${day.theme}. `;
   (day.events||[]).forEach(ev=>{ text+=`At ${ev.time}, ${ev.title}. ${ev.detail} `; if(ev.cost) text+=`Estimated cost: $${ev.cost}. `; });
   const total=Object.values(day.budget_breakdown||{}).reduce((a,b)=>a+(b||0),0);
-  text+=`Total estimated daily spend: $${total}.`;
+  text+=`Total estimated spend: $${total}.`;
   const btn=document.querySelector('.tts-plan-btn'); if(btn) speakText(text,btn);
 }
 
@@ -389,13 +435,11 @@ function escHtml(str) {
 }
 
 /* ═══════════════════════════════════════════════════════
-   GENERATE PLAN
+   GENERATE PLAN — branches by mode (multiday / quickhours)
 ══════════════════════════════════════════════════════════ */
 async function generateBudgetPlan() {
-  const city  =document.getElementById('budgetCity').value.trim();
-  const budget=document.getElementById('budgetAmount').value||'50';
-  const days  =Math.min(parseInt(document.getElementById('budgetDays').value)||3,14);
-  const wake  =document.getElementById('wakeTime').value||'08:00';
+  const city   = document.getElementById('budgetCity').value.trim();
+  const budget = document.getElementById('budgetAmount').value || (currentMode==='quickhours' ? '20' : '50');
 
   if (!city) {
     document.getElementById('budgetCity').focus();
@@ -410,6 +454,79 @@ async function generateBudgetPlan() {
 
   const resultEl=document.getElementById('budgetResult');
   resultEl.style.display='block';
+
+  if (currentMode === 'quickhours') {
+    await generateQuickHoursPlan(city, budget, resultEl, btn, icon);
+    return;
+  }
+  await generateMultiDayPlan(city, budget, resultEl, btn, icon);
+}
+
+/* ── Quick Hours branch ── */
+async function generateQuickHoursPlan(city, budget, resultEl, btn, icon) {
+  const start    = document.getElementById('quickStart').value || '14:00';
+  const duration = document.getElementById('quickDuration').value || '3';
+
+  resultEl.innerHTML=`<div class="loading-box"><div class="spinner"></div><p>Planning ${duration} hours in <strong>${city}</strong>…</p><p style="font-size:12px;margin-top:.5rem;color:#aaa">This may take 10–20 seconds</p></div>`;
+
+  const prompt=`You are GzaVibe, an expert budget travel planner.
+
+Create a short, time-boxed itinerary for exactly ${duration} hours in: ${city}
+Starting at: ${start}
+Total budget for this window: $${budget} USD
+
+IMPORTANT: Return ONLY valid JSON — no markdown, no backticks, no explanation before or after.
+
+Use this exact structure:
+{
+  "city": "City Name, Country",
+  "currency_tip": "one practical sentence about local currency or payment",
+  "days": [
+    {
+      "day": 1,
+      "theme": "short label for this outing, e.g. 'Afternoon in the Old Quarter'",
+      "budget_breakdown": { "food": 5, "transport": 2, "activities": 6, "misc": 2 },
+      "events": [
+        { "time": "${start}", "type": "see", "title": "...", "detail": "...", "cost": 0 }
+      ]
+    }
+  ]
+}
+
+Rules:
+- The entire plan must fit within ${duration} hours starting at ${start} — do NOT include a "sleep" event
+- Include 3-6 events with realistic, sequential times spaced across the window
+- Types must be: eat, see, move, or tip
+- Use REAL place names specific to ${city}, walking or short-hop distance apart
+- Give prices in both local currency and USD
+- budget_breakdown values must sum close to $${budget}
+- Make it genuinely useful — specific streets, neighborhoods, what to order`;
+
+  try {
+    const resp=await fetch('/api/quickplan_structured',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({city,budget,hours:duration,start,prompt})});
+    const data=await resp.json();
+    const raw=(data.reply||'').replace(/```json|```/g,'').trim();
+    const plan=JSON.parse(raw);
+    window._planData=plan; window._currentDay=0; window._planCity=city; window._planMode='quickhours';
+    window._planMeta=`${duration}h outing · $${budget} · from ${fmt12(start)}`;
+    renderStructuredPlan(plan,city);
+  } catch(e) {
+    try {
+      const resp2=await fetch('/api/quickplan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({city,budget,hours:duration,start})});
+      const data2=await resp2.json();
+      renderMarkdownFallback(data2.reply||'Could not generate plan.',city,budget,`${duration}h`);
+    } catch(e2) {
+      resultEl.innerHTML='<div class="loading-box"><p style="color:#c0392b">❌ Failed to generate plan. Please try again.</p></div>';
+    }
+  }
+  btn.disabled=false; icon.textContent='💰';
+}
+
+/* ── Multi-day branch (original behavior) ── */
+async function generateMultiDayPlan(city, budget, resultEl, btn, icon) {
+  const days=Math.min(parseInt(document.getElementById('budgetDays').value)||3,14);
+  const wake=document.getElementById('wakeTime').value||'08:00';
+
   resultEl.innerHTML=`<div class="loading-box"><div class="spinner"></div><p>Building your ${days}-day itinerary for <strong>${city}</strong>…</p><p style="font-size:12px;margin-top:.5rem;color:#aaa">This may take 10–20 seconds</p></div>`;
 
   const prompt=`You are GzaVibe, an expert budget travel planner.
@@ -462,7 +579,8 @@ Rules:
     const data=await resp.json();
     const raw=(data.reply||'').replace(/```json|```/g,'').trim();
     const plan=JSON.parse(raw);
-    window._planData=plan; window._currentDay=0; window._planCity=city;
+    window._planData=plan; window._currentDay=0; window._planCity=city; window._planMode='multiday';
+    window._planMeta=`${days}-day plan · $${budget}/day`;
     renderStructuredPlan(plan,city);
   } catch(e) {
     try {
@@ -482,6 +600,7 @@ Rules:
 function renderStructuredPlan(data, city) {
   const resultEl=document.getElementById('budgetResult');
   const days=data.days||[];
+  const showTabs = days.length > 1;
 
   const tabsHtml=days.map((d,i)=>
     `<button class="day-tab${i===0?' active':''}" data-day="${i}">Day ${d.day}</button>`
@@ -491,24 +610,29 @@ function renderStructuredPlan(data, city) {
     `<div class="day-content" id="day-${i}" style="display:${i===0?'block':'none'}">${renderDay(d,i,city)}</div>`
   ).join('');
 
+  const metaLine = window._planMeta || `${days.length}-day plan · $${document.getElementById('budgetAmount').value}/day`;
+
   resultEl.innerHTML=`
     <div class="plan-header">
       <div class="plan-header-left">
         <h2>📍 ${escHtml(data.city)}</h2>
-        <div class="meta">${days.length}-day plan · $${document.getElementById('budgetAmount').value}/day · ${escHtml(data.currency_tip||'')}</div>
+        <div class="meta">${escHtml(metaLine)} · ${escHtml(data.currency_tip||'')}</div>
       </div>
       <div class="plan-header-actions">
         <button class="tts-plan-btn" id="ttsPlanBtn">🔊 Read Aloud</button>
         <button class="map-city-btn" id="mapCityBtn">🗺 Explore on Map</button>
       </div>
     </div>
-    <div class="day-tabs" id="dayTabsContainer">${tabsHtml}</div>
+    ${showTabs ? `<div class="day-tabs" id="dayTabsContainer">${tabsHtml}</div>` : ''}
     ${daysHtml}
   `;
 
-  document.getElementById('dayTabsContainer').addEventListener('click',(e)=>{
-    const tab=e.target.closest('.day-tab'); if(tab) showDay(parseInt(tab.dataset.day));
-  });
+  const tabsContainer=document.getElementById('dayTabsContainer');
+  if (tabsContainer) {
+    tabsContainer.addEventListener('click',(e)=>{
+      const tab=e.target.closest('.day-tab'); if(tab) showDay(parseInt(tab.dataset.day));
+    });
+  }
   document.getElementById('ttsPlanBtn').addEventListener('click',()=>speakFullDay(window._currentDay));
   document.getElementById('mapCityBtn').addEventListener('click',()=>{
     openPlaceOnMap(data.city,'city',data.city);
@@ -571,7 +695,7 @@ function renderDay(d, dayIdx, city) {
     <p style="font-size:13px;color:#888;font-style:italic;margin-bottom:1rem">${escHtml(d.theme)}</p>
     <div class="timeline" data-day-idx="${dayIdx}">${events}</div>
     <div class="budget-breakdown">
-      <h3>Daily Budget Breakdown</h3>${bRows}
+      <h3>Budget Breakdown</h3>${bRows}
       <div class="b-row" style="margin-top:4px">
         <span>Total estimated</span>
         <div class="b-bar-wrap"></div>
@@ -602,7 +726,7 @@ document.getElementById('budgetResult').addEventListener('click',(e)=>{
 /* ═══════════════════════════════════════════════════════
    RENDER — Markdown fallback
 ══════════════════════════════════════════════════════════ */
-function renderMarkdownFallback(text, city, budget, days) {
+function renderMarkdownFallback(text, city, budget, daysLabel) {
   const resultEl=document.getElementById('budgetResult');
   const escaped=text.replace(/</g,'&lt;').replace(/>/g,'&gt;');
   const formatted=escaped
@@ -617,7 +741,7 @@ function renderMarkdownFallback(text, city, budget, days) {
     <div class="plan-header">
       <div class="plan-header-left">
         <h2>📍 ${escHtml(city)}</h2>
-        <div class="meta">${days}-day plan · $${budget}/day</div>
+        <div class="meta">${escHtml(String(daysLabel))} plan · $${budget}</div>
       </div>
       <div class="plan-header-actions">
         <button class="tts-plan-btn" id="ttsFallbackBtn">🔊 Read Aloud</button>
