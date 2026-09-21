@@ -23,6 +23,85 @@
   --shadow-lg:   0 12px 48px rgba(0,119,182,0.16);
 }
 
+/* ── Dark mode ── */
+:root[data-theme="dark"] {
+  --ocean:       #4db8e8;
+  --ocean-deep:  #2f9bd6;
+  --ocean-light: #5fd4f0;
+  --teal:        #38bdf8;
+  --green:       #52c98f;
+  --green-mid:   #6fdba8;
+  --green-light: #8ce6bc;
+  --green-pale:  #16302577;
+  --yellow:      #f4c430;
+  --yellow-warm: #ffd166;
+  --yellow-pale: #3a331577;
+  --sand:        #14202b;
+  --dark:        #060d15;
+  --dark-mid:    #0f1a24;
+  --text:        #e8ecef;
+  --text-muted:  #98a5ad;
+  --white:       #1a2530;
+  --shadow:      0 4px 24px rgba(0,0,0,0.35);
+  --shadow-lg:   0 12px 48px rgba(0,0,0,0.5);
+}
+
+:root[data-theme="dark"] body {
+  background: var(--sand);
+  color: var(--text);
+}
+
+:root[data-theme="dark"] .auth-card {
+  background: rgba(26,37,48,0.97);
+}
+
+:root[data-theme="dark"] .form-group input,
+:root[data-theme="dark"] .city-picker input,
+:root[data-theme="dark"] .city-picker select,
+:root[data-theme="dark"] .chat-header input,
+:root[data-theme="dark"] .chat-input-row textarea {
+  background: var(--dark-mid);
+  border-color: #2a3a47;
+  color: var(--text);
+}
+
+:root[data-theme="dark"] .feature-card,
+:root[data-theme="dark"] .pricing-card,
+:root[data-theme="dark"] .city-picker,
+:root[data-theme="dark"] .result-card,
+:root[data-theme="dark"] .chat-header,
+:root[data-theme="dark"] .chat-input-row,
+:root[data-theme="dark"] .history-item {
+  background: var(--white);
+  border-color: #2a3a47;
+}
+
+:root[data-theme="dark"] .msg.bot .msg-bubble {
+  background: var(--white);
+  color: var(--text);
+}
+
+:root[data-theme="dark"] .pricing-card.featured {
+  background: linear-gradient(160deg, #10202e 0%, var(--white) 60%);
+}
+:root[data-theme="dark"] .pricing-card.premium-plus {
+  background: linear-gradient(160deg, #2a2410 0%, var(--white) 60%);
+}
+
+:root[data-theme="dark"] .flash-error {
+  background: #3a1414; color: #ff8080;
+}
+:root[data-theme="dark"] .flash-success {
+  background: #12301f; color: var(--green);
+}
+
+:root[data-theme="dark"] .pricing-features li::before {
+  color: var(--green-mid);
+}
+:root[data-theme="dark"] .pricing-features li.no::before {
+  color: #555;
+}
+
 /* ── Reset ── */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 html { scroll-behavior: smooth; width: 100%; overflow-x: hidden; }
@@ -34,6 +113,7 @@ body {
   width: 100%;
   min-width: 0;
   overflow-x: hidden;
+  transition: background 0.2s ease, color 0.2s ease;
 }
 
 /* Global mobile-safety rules (Step 4 / 12 of responsive guide) */

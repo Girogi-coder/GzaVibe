@@ -21,6 +21,8 @@ from email.mime.text import MIMEText
 import time as time_module
 import itertools
 import uuid
+from markupsafe import escape
+
 
 load_dotenv(dotenv_path=os.path.join(os.path.dirname(__file__), '.env'))
 
@@ -49,12 +51,31 @@ ELEVENLABS_VOICE_ID = "pNInz6obpgDQGcFmaJgB"
 
 PLAN_RANK = {'free': 0, 'premium': 1, 'premium_plus': 2}
 
+VALID_PLANS = {'free', 'premium', 'premium_plus'}
+PAID_PLANS  = {'premium', 'premium_plus'}
+
 
 def has_plan(required: str) -> bool:
     """Check if the logged-in user has at least the required plan."""
     user_plan = session.get('plan', 'free')
     return PLAN_RANK.get(user_plan, 0) >= PLAN_RANK.get(required, 0)
 
+
+def login_required(f):
+    @wraps(f)
+    def decorated(*args, **kwargs):
+        if 'user_id' not in session:
+            flash('Please sign in first.', 'error')
+            return redirect(url_for('login'))
+        return f(*args, **kwargs)
+    return decorated
+
+
+def remember_plan():
+    """Store ?plan=... in the session so it survives the login/register POST."""
+    plan = request.args.get('plan')
+    if plan in VALID_PLANS:
+        session['selected_plan'] = plan
 
 
 @app.context_processor
@@ -421,17 +442,6 @@ def search_hidden_gems(city_name):
     return {'source': 'websearch', 'gems': web_gems}
 
 
-# ── Auth decorator ─────────────────────────────────────────────────────────────
-
-def login_required(f):
-    @wraps(f)
-    def decorated(*args, **kwargs):
-        if 'user_id' not in session:
-            return redirect(url_for('login'))
-        return f(*args, **kwargs)
-    return decorated
-
-
 # ── Auth routes ────────────────────────────────────────────────────────────────
 
 @app.route('/')
@@ -443,6 +453,11 @@ def index():
 
 @app.route('/login', methods=['GET', 'POST'])
 def login():
+    remember_plan()
+    # Already logged in and just clicked a plan button
+    if 'user_id' in session and session.get('selected_plan'):
+        return redirect(url_for('after_auth'))
+
     if request.method == 'POST':
         email    = request.form.get('email', '').strip()
         password = request.form.get('password', '')
@@ -450,14 +465,19 @@ def login():
         if user and check_password_hash(user.password, password):
             session['user_id']   = user.id
             session['user_name'] = user.name
-            session['plan'] = user.plan
-            return redirect(url_for('home'))
+            session['plan']      = user.plan or 'free'
+            return redirect(url_for('after_auth'))
         flash('Invalid email or password.', 'error')
+
     return render_template('login.html')
 
 
 @app.route('/register', methods=['GET', 'POST'])
 def register():
+    remember_plan()
+    if 'user_id' in session and session.get('selected_plan'):
+        return redirect(url_for('after_auth'))
+
     if request.method == 'POST':
         name     = request.form.get('name', '').strip()
         email    = request.form.get('email', '').strip()
@@ -471,14 +491,26 @@ def register():
             flash('Email already registered.', 'error')
         else:
             user = User(name=name, email=email,
-                        password=generate_password_hash(password))
+                        password=generate_password_hash(password),
+                        plan='free')          # everyone starts on Free
             db.session.add(user)
             db.session.commit()
             session['user_id']   = user.id
             session['user_name'] = user.name
-            return redirect(url_for('home'))
+            session['plan']      = user.plan
+            return redirect(url_for('after_auth'))
 
     return render_template('register.html')
+
+
+@app.route('/after-auth')
+@login_required
+def after_auth():
+    """Send the user where their chosen plan says to go."""
+    plan = session.pop('selected_plan', None)
+    if plan in PAID_PLANS:
+        return redirect(url_for('checkout', plan=plan))   # -> /checkout?plan=premium
+    return redirect(url_for('home'))                      # free plan or no plan chosen
 
 
 @app.route('/logout')
@@ -487,8 +519,10 @@ def logout():
     return redirect(url_for('login'))
 
 
+# ── Password reset ─────────────────────────────────────────────────────────────
+
 def send_verification_email(to_email, code):
-    msg = MIMEText(f"Your LocalScout verification code is: {code}\nIt expires in 10 minutes.")
+    msg = MIMEText(f"Your GzaVibe verification code is: {code}\nIt expires in 10 minutes.")
     msg['Subject'] = 'Your Verification Code'
     msg['From'] = os.environ['GMAIL_ADDRESS']
     msg['To'] = to_email
@@ -504,10 +538,10 @@ def forgot_password():
     if request.method == 'POST':
         email = request.form.get('email', '').strip()
         user  = User.query.filter_by(email=email).first()
-        success_msg = 'If that email is registered, a reset link has been sent.'
 
         if user:
             try:
+                # Invalidate any older unused tokens
                 PasswordResetToken.query.filter_by(
                     user_id=user.id, used=False
                 ).update({'used': True})
@@ -520,11 +554,12 @@ def forgot_password():
                 db.session.commit()
 
                 reset_url = url_for('reset_password', token=token, _external=True)
+                safe_name = escape(user.name)     # avoid HTML injection in the email
 
                 html_content = f"""
                 <div style="font-family:sans-serif;max-width:480px;margin:auto">
                   <h2 style="color:#2d6a4f">🧭 GzaVibe</h2>
-                  <p>Hi <strong>{user.name}</strong>,</p>
+                  <p>Hi <strong>{safe_name}</strong>,</p>
                   <p>We received a request to reset your password. Click the button below —
                      this link expires in <strong>1 hour</strong>.</p>
                   <a href="{reset_url}"
@@ -555,10 +590,13 @@ def forgot_password():
                 print(f'[SendGrid] Reset email sent, status: {sg_response.status_code}')
 
             except Exception as e:
+                db.session.rollback()
                 print(f'[SendGrid] Error: {e}')
-                flash(f'Could not send reset email. Please try again later.', 'error')
+                flash('Could not send reset email. Please try again later.', 'error')
+                return redirect(url_for('forgot_password'))
 
-        flash(success_msg, 'info')
+        # Same message whether or not the email exists (prevents account enumeration)
+        flash('If that email is registered, a reset link has been sent.', 'info')
         return redirect(url_for('forgot_password'))
 
     return render_template('forgot_password.html')
@@ -771,6 +809,8 @@ def api_quickplan_structured():
     ))
     db.session.commit()
     return jsonify({'reply': reply})
+
+
 @app.route('/api/gems', methods=['POST'])
 @login_required
 def api_gems():
@@ -1136,8 +1176,6 @@ def api_change_password():
     return jsonify({'ok': True})
 
 
-
-
 @app.route('/api/tts', methods=['POST'])
 @login_required
 def tts():
@@ -1177,6 +1215,7 @@ def tts():
         print(f'[gTTS] error: {e}')
         return jsonify({'error': 'Text-to-speech failed.'}), 500
 
+
 @app.route('/pricing')
 @login_required
 def pricing():
@@ -1188,10 +1227,13 @@ def pricing():
 def checkout():
     plan    = request.args.get('plan', 'premium')
     billing = request.args.get('billing', 'monthly')
-    # TODO: integrate Stripe here
+    if plan not in PAID_PLANS:
+        return redirect(url_for('pricing'))
+    # TODO: integrate Stripe here.
+    # Only set user.plan = plan after payment is confirmed (webhook),
+    # never directly from this URL, or anyone could upgrade for free.
     flash(f'Checkout coming soon for {plan} ({billing})', 'info')
     return redirect(url_for('pricing'))
-
 
 
 # ── Init ──────────────────────────────────────────────────────────────────────

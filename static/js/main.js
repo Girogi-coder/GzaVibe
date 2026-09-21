@@ -3,6 +3,19 @@ function toggleMenu() {
   document.getElementById('mobileMenu')?.classList.toggle('open');
 }
 
+// ── Theme toggle ──────────────────────────────────────────────────────────────
+function toggleTheme() {
+  const root = document.documentElement;
+  const isDark = root.getAttribute('data-theme') === 'dark';
+  if (isDark) {
+    root.removeAttribute('data-theme');
+    localStorage.setItem('gzavibe-theme', 'light');
+  } else {
+    root.setAttribute('data-theme', 'dark');
+    localStorage.setItem('gzavibe-theme', 'dark');
+  }
+}
+
 // ── Loading indicator ────────────────────────────────────────────────────────
 function showLoading(container) {
   container.innerHTML = `
@@ -59,7 +72,7 @@ async function analyzeSafety() {
   }
 }
 
-// ── Budget page ───────────────────────────────────────────────────────────────
+// ── Budget page (legacy fallback — budget.html normally uses its own inline script) ─
 async function analyzeBudget() {
   const city   = document.getElementById('budgetCity')?.value.trim();
   const budget = document.getElementById('budgetAmount')?.value || '50';
@@ -97,6 +110,32 @@ const GEM_CAT_EMOJI = {
 
 let _openGemIdx = null;
 
+// ── Gems persistence (survives page navigation) ──────────────────────────────
+const GEMS_STORAGE_KEY = 'gzavibe-gems-last';
+
+function saveGemsResult(city, places) {
+  try {
+    localStorage.setItem(GEMS_STORAGE_KEY, JSON.stringify({ city, places, ts: Date.now() }));
+  } catch (e) { /* storage unavailable, ignore */ }
+}
+
+function restoreGemsResult() {
+  const out = document.getElementById('gemsResult');
+  const cityInput = document.getElementById('gemsCity');
+  if (!out || !cityInput) return; // not on the gems page
+
+  let saved;
+  try {
+    saved = JSON.parse(localStorage.getItem(GEMS_STORAGE_KEY));
+  } catch (e) { return; }
+  if (!saved || !saved.places?.length) return;
+
+  cityInput.value = saved.city;
+  _renderGemsAccordion(out, saved.city, saved.places);
+}
+
+document.addEventListener('DOMContentLoaded', restoreGemsResult);
+
 async function findGems() {
   const city = document.getElementById('gemsCity')?.value.trim();
   const out  = document.getElementById('gemsResult');
@@ -114,11 +153,8 @@ async function findGems() {
       return;
     }
 
-    // Database result → accordion list
     if (data.source === 'database' && data.places?.length) {
       _renderGemsAccordion(out, city, data.places);
-
-    // No DB data → ask AI to generate a structured gem list
     } else {
       await _fetchAIGems(city, out);
     }
@@ -129,12 +165,10 @@ async function findGems() {
   }
 }
 
-// Route through your existing backend — backend calls the AI and returns JSON
 async function _fetchAIGems(city, out) {
   try {
     const data = await fetchAI('/api/gems', { city, ai_json: true });
 
-    // Backend should return { places: [...] } or { reply: "<json string>" }
     let places = data.places || null;
 
     if (!places && data.reply) {
@@ -156,6 +190,8 @@ async function _fetchAIGems(city, out) {
 }
 
 function _renderGemsAccordion(container, city, places) {
+  saveGemsResult(city, places); // persist so navigating away/back doesn't lose it
+
   const hasCoords = places.filter(p => p.lat && p.lat !== 0 && p.lng && p.lng !== 0);
 
   let html = `<div class="gems-accordion">`;

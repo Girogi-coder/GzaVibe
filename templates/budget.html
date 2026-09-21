@@ -233,6 +233,50 @@
 
 <script>
 /* ═══════════════════════════════════════════════════════
+   PLAN PERSISTENCE — survives navigating away and back
+══════════════════════════════════════════════════════════ */
+const BUDGET_STORAGE_KEY = 'gzavibe-budget-plan';
+
+function savePlanToStorage(payload) {
+  try {
+    localStorage.setItem(BUDGET_STORAGE_KEY, JSON.stringify({ ...payload, ts: Date.now() }));
+  } catch (e) { /* ignore */ }
+}
+
+function restorePlanFromStorage() {
+  let saved;
+  try { saved = JSON.parse(localStorage.getItem(BUDGET_STORAGE_KEY)); } catch (e) { return; }
+  if (!saved) return;
+
+  document.getElementById('budgetCity').value = saved.city || '';
+  document.getElementById('budgetAmount').value = saved.budget || 50;
+
+  if (saved.mode === 'quickhours') {
+    document.querySelector('.mode-tab[data-mode="quickhours"]').click();
+    document.getElementById('quickStart').value = saved.start || '14:00';
+    document.getElementById('quickDuration').value = saved.duration || 3;
+  } else {
+    document.getElementById('budgetDays').value = saved.days || 3;
+    document.getElementById('wakeTime').value = saved.wake || '08:00';
+  }
+
+  document.getElementById('featureCards').style.display = 'none';
+  document.getElementById('budgetResult').style.display = 'block';
+
+  window._planMode = saved.mode;
+  window._planCity = saved.city;
+  window._planMeta = saved.planMeta;
+
+  if (saved.type === 'structured' && saved.planData) {
+    window._planData = saved.planData;
+    window._currentDay = 0;
+    renderStructuredPlan(saved.planData, saved.city);
+  } else if (saved.type === 'markdown' && saved.text) {
+    renderMarkdownFallback(saved.text, saved.city, saved.budget, saved.daysLabel);
+  }
+}
+
+/* ═══════════════════════════════════════════════════════
    MODE TOGGLE — Multi-day vs Quick Hours
 ══════════════════════════════════════════════════════════ */
 let currentMode = 'multiday';
@@ -264,10 +308,9 @@ document.getElementById('audioCloseBtn').addEventListener('click', closeAudio);
    MAP INTEGRATION — send a place to map.html via localStorage
 ══════════════════════════════════════════════════════════ */
 function openPlaceOnMap(placeName, placeType, cityName) {
-  // Store the intent; map.html reads this on load
   const payload = {
     name: placeName,
-    type: placeType,       // 'eat' | 'see' | 'move' | 'tip' | 'sleep'
+    type: placeType,
     city: cityName,
     ts:   Date.now()
   };
@@ -277,7 +320,6 @@ function openPlaceOnMap(placeName, placeType, cityName) {
     console.warn('localStorage unavailable:', e);
   }
 
-  // Navigate to map page
   window.location.href = '/map?place=' + encodeURIComponent(placeName) + '&city=' + encodeURIComponent(cityName);
 }
 
@@ -420,7 +462,6 @@ const TYPE_TAG={
 };
 const TYPE_DOT={eat:'eat',see:'see',tip:'tip',sleep:'sleep',move:'move'};
 
-// Map button icon + label per event type
 const MAP_BTN={
   eat:  {emoji:'🗺',label:'Find on Map', cls:'eat-btn'},
   see:  {emoji:'🗺',label:'Show on Map', cls:''},
@@ -510,11 +551,14 @@ Rules:
     window._planData=plan; window._currentDay=0; window._planCity=city; window._planMode='quickhours';
     window._planMeta=`${duration}h outing · $${budget} · from ${fmt12(start)}`;
     renderStructuredPlan(plan,city);
+    savePlanToStorage({ type:'structured', mode:'quickhours', city, budget, start, duration, planData:plan, planMeta:window._planMeta });
   } catch(e) {
     try {
       const resp2=await fetch('/api/quickplan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({city,budget,hours:duration,start})});
       const data2=await resp2.json();
-      renderMarkdownFallback(data2.reply||'Could not generate plan.',city,budget,`${duration}h`);
+      const text = data2.reply||'Could not generate plan.';
+      renderMarkdownFallback(text,city,budget,`${duration}h`);
+      savePlanToStorage({ type:'markdown', mode:'quickhours', city, budget, start, duration, text, daysLabel:`${duration}h` });
     } catch(e2) {
       resultEl.innerHTML='<div class="loading-box"><p style="color:#c0392b">❌ Failed to generate plan. Please try again.</p></div>';
     }
@@ -582,11 +626,14 @@ Rules:
     window._planData=plan; window._currentDay=0; window._planCity=city; window._planMode='multiday';
     window._planMeta=`${days}-day plan · $${budget}/day`;
     renderStructuredPlan(plan,city);
+    savePlanToStorage({ type:'structured', mode:'multiday', city, budget, days, wake, planData:plan, planMeta:window._planMeta });
   } catch(e) {
     try {
       const resp2=await fetch('/api/budget',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({city,budget,days})});
       const data2=await resp2.json();
-      renderMarkdownFallback(data2.reply||'Could not generate plan.',city,budget,days);
+      const text = data2.reply||'Could not generate plan.';
+      renderMarkdownFallback(text,city,budget,days);
+      savePlanToStorage({ type:'markdown', mode:'multiday', city, budget, days, wake, text, daysLabel:days });
     } catch(e2) {
       resultEl.innerHTML='<div class="loading-box"><p style="color:#c0392b">❌ Failed to generate plan. Please try again.</p></div>';
     }
@@ -653,7 +700,6 @@ function renderDay(d, dayIdx, city) {
     const ttsText=`${ev.title}. ${ev.detail}${ev.cost?' Estimated cost: $'+ev.cost+' USD.':''}`;
     ttsTextMap[ttsId]=ttsText;
 
-    // Store map data on the button via data attributes (safe, no inline JSON)
     const mb=MAP_BTN[ev.type]||{emoji:'🗺',label:'Show on Map',cls:''};
 
     return `
@@ -708,11 +754,9 @@ function renderDay(d, dayIdx, city) {
    EVENT DELEGATION — TTS + Map buttons
 ══════════════════════════════════════════════════════════ */
 document.getElementById('budgetResult').addEventListener('click',(e)=>{
-  // TTS
   const ttsBtn=e.target.closest('.tts-item-btn');
   if (ttsBtn&&ttsBtn.dataset.ttsId) { speakItem(ttsBtn.dataset.ttsId); return; }
 
-  // Map
   const mapBtn=e.target.closest('.map-item-btn');
   if (mapBtn) {
     const place=mapBtn.dataset.place;
@@ -752,5 +796,10 @@ function renderMarkdownFallback(text, city, budget, daysLabel) {
   document.getElementById('ttsFallbackBtn').addEventListener('click',function(){ speakText(ttsTextMap[fallbackTtsId],this); });
   document.getElementById('mapFallbackBtn').addEventListener('click',()=>openPlaceOnMap(city,'city',city));
 }
+
+/* ═══════════════════════════════════════════════════════
+   RESTORE ON LOAD
+══════════════════════════════════════════════════════════ */
+document.addEventListener('DOMContentLoaded', restorePlanFromStorage);
 </script>
 {% endblock %}

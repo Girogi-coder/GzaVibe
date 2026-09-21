@@ -3,12 +3,6 @@
 {% block content %}
 
 <style>
-  /* Everything below reuses the tokens defined in the site's main stylesheet
-     (--ocean, --green, --yellow, --sand, --dark, --radius, --shadow, etc.)
-     This block only adds the handful of pieces that don't already exist
-     there: the city badge, the topic grid, the length picker, and the
-     section divider. */
-
   .guide-city-badge {
     display: none;
     align-items: center;
@@ -268,6 +262,61 @@ const topicMeta = {
   history:   { emoji: '📜', label: 'History' },
 };
 
+/* ═══════════════════════════════════════════════════════
+   GUIDE PERSISTENCE — survives navigating away and back
+══════════════════════════════════════════════════════════ */
+const GUIDE_STORAGE_KEY = 'gzavibe-guide-state';
+
+function saveGuideState() {
+  const messages = Array.from(document.querySelectorAll('#chat-messages .msg')).map(el => ({
+    role: el.classList.contains('user') ? 'user' : 'bot',
+    text: el.querySelector('.msg-bubble')?.textContent || ''
+  }));
+
+  const resultBox = document.getElementById('result-box');
+  const topicResult = resultBox.style.display !== 'none' ? {
+    title: document.getElementById('result-title').textContent,
+    content: document.getElementById('result-content').textContent
+  } : null;
+
+  try {
+    localStorage.setItem(GUIDE_STORAGE_KEY, JSON.stringify({
+      city: currentCity, length: currentLength, messages, topicResult, ts: Date.now()
+    }));
+  } catch (e) { /* ignore */ }
+}
+
+function restoreGuideState() {
+  let saved;
+  try { saved = JSON.parse(localStorage.getItem(GUIDE_STORAGE_KEY)); } catch (e) { return; }
+  if (!saved || !saved.city) return;
+
+  document.getElementById('city-input').value = saved.city;
+  currentCity = saved.city;
+  document.getElementById('city-badge-text').textContent = '📍 Exploring: ' + currentCity;
+  document.getElementById('city-badge').classList.add('visible');
+
+  if (saved.length) selectLength(saved.length);
+
+  if (saved.topicResult) {
+    document.getElementById('result-title').textContent = saved.topicResult.title;
+    document.getElementById('result-content').textContent = saved.topicResult.content;
+    document.getElementById('result-box').style.display = 'block';
+  }
+
+  const box = document.getElementById('chat-messages');
+  box.innerHTML = '';
+  if (saved.messages && saved.messages.length) {
+    saved.messages.forEach(m => appendMsg(m.role, m.text, true));
+  } else {
+    const welcome = document.createElement('div');
+    welcome.className = 'msg bot';
+    welcome.innerHTML = '<div class="msg-avatar">🧭</div><div class="msg-content"><div class="msg-bubble">Ready when you are — ask me anything about <strong>' +
+      escapeGuideHtml(currentCity) + '</strong>, or pick a topic above.</div></div>';
+    box.appendChild(welcome);
+  }
+}
+
 // ── Helpers ────────────────────────────────────────────
 function showError(msg) {
   const el = document.getElementById('error-toast');
@@ -304,6 +353,8 @@ function setCity() {
   welcome.innerHTML = '<div class="msg-avatar">🧭</div><div class="msg-content"><div class="msg-bubble">Ready when you are — ask me anything about <strong>' +
     escapeGuideHtml(currentCity) + '</strong>, or pick a topic above.</div></div>';
   box.appendChild(welcome);
+
+  saveGuideState();
 }
 
 function escapeGuideHtml(t) {
@@ -348,6 +399,8 @@ async function fetchTopic(topic) {
     const sb = document.getElementById('speak-result-btn');
     sb.classList.remove('speaking');
     sb.textContent = '🔊 Speak';
+
+    saveGuideState();
   } catch (e) {
     showError('Something went wrong. Please try again.');
   } finally {
@@ -358,10 +411,7 @@ async function fetchTopic(topic) {
 // ── Chat ───────────────────────────────────────────────
 // NOTE: renamed from sendChat/useSuggested -> guideSendChat/guideUseSuggested
 // to avoid a global-scope collision with the identically named functions
-// defined in main.js (used by the separate /chat page). Both files declare
-// `function sendChat() {...}` in global scope, so whichever script parses
-// last silently overwrites the other, which was why the Send button on
-// this page appeared to do nothing.
+// defined in main.js (used by the separate /chat page).
 function guideUseSuggested(q) {
   document.getElementById('chat-input').value = q;
   guideSendChat();
@@ -397,7 +447,6 @@ async function guideSendChat() {
       throw new Error(data.error || 'Server error');
     }
 
-    // Non-streaming JSON error path (shouldn't normally happen for the message branch)
     const contentType = res.headers.get('content-type') || '';
     if (contentType.includes('application/json')) {
       const data = await res.json();
@@ -433,7 +482,7 @@ async function guideSendChat() {
   }
 }
 
-function appendMsg(role, text) {
+function appendMsg(role, text, skipSave) {
   const box = document.getElementById('chat-messages');
 
   const row = document.createElement('div');
@@ -463,6 +512,8 @@ function appendMsg(role, text) {
   row.appendChild(content);
   box.appendChild(row);
   box.scrollTop = box.scrollHeight;
+
+  if (!skipSave) saveGuideState();
 }
 
 // ── TTS ────────────────────────────────────────────────
@@ -573,23 +624,26 @@ function toggleMic() {
   recognition.start();
 }
 
-// ── Auto-load from Hidden Gems "Explore in depth" link ──
+// ── Load on page entry: either a Hidden Gems deep link, or the saved session ──
 // URL looks like: /guide?city=Tbilisi&gem=Betlemi%20Church
 document.addEventListener('DOMContentLoaded', function() {
   const params = new URLSearchParams(location.search);
   const gem  = params.get('gem');
   const city = params.get('city');
-  if (!city) return;
 
-  document.getElementById('city-input').value = city;
-  setCity();
-
-  if (gem) {
-    setTimeout(() => {
-      document.getElementById('chat-input').value = `Tell me about ${gem}`;
-      guideSendChat();
-    }, 150);
+  if (city) {
+    document.getElementById('city-input').value = city;
+    setCity();
+    if (gem) {
+      setTimeout(() => {
+        document.getElementById('chat-input').value = `Tell me about ${gem}`;
+        guideSendChat();
+      }, 150);
+    }
+    return;
   }
+
+  restoreGuideState();
 });
 </script>
 
