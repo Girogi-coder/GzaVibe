@@ -1,171 +1,148 @@
 {% extends 'base.html' %}
-{% block title %}City Guide – GzaVibe{% endblock %}
+{% block title %}AI Assistant – GzaVibe{% endblock %}
 {% block content %}
 
 <style>
-  .guide-city-badge {
-    display: none;
-    align-items: center;
-    gap: 8px;
-    background: var(--green-pale);
-    border: 1px solid var(--green-light);
-    border-radius: var(--radius);
-    padding: 0.6rem 1rem;
-    margin: 0 auto 1.5rem;
-    max-width: 700px;
-    font-size: 0.9rem;
-    color: var(--green);
-    font-weight: 600;
-  }
-  .guide-city-badge.visible { display: flex; }
-  .guide-city-badge .dot {
-    width: 8px; height: 8px;
-    background: var(--green-mid);
-    border-radius: 50%;
-    animation: pulse 1.8s ease-in-out infinite;
-    flex-shrink: 0;
-  }
-  @keyframes pulse {
-    0%,100% { opacity: 1; transform: scale(1); }
-    50%      { opacity: 0.4; transform: scale(1.3); }
-  }
+  .guide-city-badge { display:none; align-items:center; gap:8px; background:var(--green-pale); border:1px solid var(--green-light); border-radius:var(--radius); padding:0.6rem 1rem; margin:0 auto 1.4rem; max-width:700px; font-size:0.9rem; color:var(--green); font-weight:600; }
+  .guide-city-badge.visible { display:flex; }
+  .guide-city-badge .dot { width:8px; height:8px; background:var(--green-mid); border-radius:50%; animation:pulse 1.8s ease-in-out infinite; flex-shrink:0; }
+  @keyframes pulse { 0%,100% { opacity:1; transform:scale(1); } 50% { opacity:0.4; transform:scale(1.3); } }
 
-  .guide-topics {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 1rem;
-    max-width: 860px;
-    margin: 0 auto 1.5rem;
-  }
-  .guide-topic-btn {
-    background: var(--white);
-    border: 1.5px solid rgba(116,198,157,0.2);
-    border-radius: var(--radius-lg);
-    padding: 1.3rem 1rem;
-    color: var(--text-muted);
-    font-family: 'DM Sans', sans-serif;
-    font-size: 0.9rem;
-    font-weight: 600;
-    cursor: pointer;
-    text-align: center;
-    box-shadow: var(--shadow);
-    transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.6rem;
-  }
-  .guide-topic-btn .icon { font-size: 1.8rem; }
-  .guide-topic-btn .label { color: var(--dark); font-size: 0.88rem; }
-  .guide-topic-btn:hover {
-    transform: translateY(-4px);
-    box-shadow: var(--shadow-lg);
-  }
-  .guide-topic-btn.active {
-    border-color: var(--ocean-light);
-    background: linear-gradient(160deg, #e8f6ff 0%, white 60%);
-  }
-  .guide-topic-btn.active .label { color: var(--ocean-deep); }
+  /* ── History sidebar (off-canvas) ── */
+  .history-toggle-btn { position:fixed; top:84px; left:1rem; z-index:900; width:46px; height:46px; border-radius:50%; border:none; background:var(--white); box-shadow:var(--shadow-lg); font-size:1.2rem; cursor:pointer; display:flex; align-items:center; justify-content:center; transition:transform 0.15s; }
+  .history-toggle-btn:hover { transform:scale(1.06); }
+  .history-overlay { position:fixed; inset:0; background:rgba(0,0,0,0.35); z-index:998; opacity:0; pointer-events:none; transition:opacity 0.2s ease; }
+  .history-overlay.visible { opacity:1; pointer-events:auto; }
+  .history-sidebar { position:fixed; top:0; left:0; bottom:0; width:280px; max-width:82vw; background:var(--white); box-shadow:var(--shadow-lg); z-index:999; transform:translateX(-100%); transition:transform 0.25s ease; display:flex; flex-direction:column; padding-top:68px; }
+  .history-sidebar.open { transform:translateX(0); }
+  .history-sidebar-header { display:flex; align-items:center; justify-content:space-between; padding:1rem 1.2rem; border-bottom:1px solid rgba(0,0,0,0.08); font-weight:700; font-size:0.95rem; color:var(--dark); flex-shrink:0; }
+  .history-close-btn { background:none; border:none; font-size:1.15rem; cursor:pointer; color:var(--text-muted); line-height:1; padding:0.2rem; }
+  .history-close-btn:hover { color:var(--dark); }
+  .history-sidebar-list { flex:1; overflow-y:auto; padding:0.6rem; }
+  .history-sidebar-item { display:flex; align-items:center; justify-content:space-between; gap:0.5rem; padding:0.7rem 0.8rem; border-radius:var(--radius); cursor:pointer; font-size:0.88rem; color:var(--text); transition:background 0.15s; margin-bottom:0.2rem; border:none; background:none; width:100%; text-align:left; font-family:'DM Sans',sans-serif; }
+  .history-sidebar-item:hover { background:var(--green-pale); }
+  .history-sidebar-item.active { background:var(--green-pale); font-weight:700; color:var(--green); }
+  .history-sidebar-item .hs-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .history-sidebar-item .hs-count { font-size:0.72rem; color:var(--text-muted); background:rgba(0,0,0,0.06); padding:0.1rem 0.5rem; border-radius:50px; flex-shrink:0; }
+  .history-sidebar-empty { padding:1.5rem 1rem; text-align:center; color:var(--text-muted); font-size:0.85rem; }
 
-  .guide-error {
-    background: #fde8e8; color: #c0392b; border-left: 4px solid #c0392b;
-    border-radius: var(--radius);
-    padding: 0.75rem 1.1rem;
-    max-width: 860px;
-    margin: 0 auto 1.2rem;
-    font-size: 0.88rem;
-    font-weight: 500;
-    display: none;
-  }
-  .guide-error.visible { display: block; }
+  .guide-error { background:#fde8e8; color:#c0392b; border-left:4px solid #c0392b; border-radius:var(--radius); padding:0.75rem 1.1rem; max-width:900px; margin:0 auto 1.2rem; font-size:0.88rem; font-weight:500; display:none; }
+  .guide-error.visible { display:block; }
+  .guide-chat-label { max-width:900px; margin:0 auto 1rem; font-size:0.85rem; font-weight:600; color:var(--text-muted); }
+  .guide-chat-wrap { max-width:900px; margin:0 auto; position:relative; }
+  .guide-chat-wrap .chat-messages { height:auto; max-height:560px; padding:0.5rem 0; }
+  .guide-chat-wrap .msg-bubble { max-width:100%; }
 
-  .guide-divider {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    max-width: 860px;
-    margin: 2.2rem auto 1.5rem;
-    color: var(--text-muted);
-    font-size: 0.82rem;
-    font-weight: 600;
-  }
-  .guide-divider::before, .guide-divider::after {
-    content: '';
-    flex: 1;
-    height: 1px;
-    background: rgba(116,198,157,0.3);
-  }
+  /* ── Rich inline cards rendered inside the chat stream ── */
+  .card-title { font-weight:700; font-size:0.95rem; color:var(--dark); margin-bottom:0.7rem; display:flex; align-items:center; gap:0.4rem; }
+  .budget-setup-card, .tool-result-card { background:linear-gradient(160deg,#fffdf5 0%,var(--white) 60%); border:1.5px solid rgba(244,196,48,0.35); border-radius:var(--radius); padding:1rem 1.1rem; }
+  .budget-form-row { display:flex; gap:0.8rem; flex-wrap:wrap; margin-bottom:0.9rem; }
+  .budget-form-row label { font-size:0.75rem; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.04em; display:flex; flex-direction:column; gap:0.3rem; }
+  .budget-form-row input { margin-top:0.2rem; width:100px; padding:0.55rem 0.7rem; border:2px solid #e8ede9; border-radius:10px; font-family:'DM Sans',sans-serif; font-size:0.9rem; color:var(--text); background:var(--sand); }
+  .budget-form-row input:focus { outline:none; border-color:var(--ocean-light); background:white; }
+  .btn-sm { padding:0.55rem 1.1rem; font-size:0.82rem; }
+  .budget-result-card, .guide-result-card { border-left:4px solid var(--yellow-warm); background:var(--yellow-pale); border-radius:var(--radius); padding:1rem 1.1rem; font-size:0.9rem; line-height:1.7; color:var(--text); }
+  .guide-result-card { border-left-color:var(--ocean-light); background:#eaf7fd; }
+  .budget-result-card h4, .guide-result-card h4 { font-family:'Playfair Display',serif; margin-bottom:0.5rem; color:var(--dark); }
 
-  .guide-chat-label {
-    max-width: 860px;
-    margin: 0 auto 1rem;
-    font-size: 0.85rem;
-    font-weight: 600;
-    color: var(--text-muted);
-  }
+  .gems-inline-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:0.7rem; }
+  .gem-inline-card { background:var(--white); border:1.5px solid rgba(116,198,157,0.25); border-radius:var(--radius); padding:0.85rem 0.95rem; }
+  .gem-inline-card .gname { font-weight:700; font-size:0.88rem; color:var(--dark); display:flex; gap:0.4rem; align-items:center; }
+  .gem-inline-card .gcat { font-size:0.72rem; color:var(--green); font-weight:600; margin:0.15rem 0 0.4rem; text-transform:uppercase; letter-spacing:0.03em; }
+  .gem-inline-card .gdesc { font-size:0.8rem; color:var(--text-muted); line-height:1.55; margin-bottom:0.6rem; }
+  .gem-inline-card button { background:none; border:none; color:var(--ocean); font-weight:700; font-size:0.78rem; cursor:pointer; padding:0; }
+  .gem-inline-card button:hover { text-decoration:underline; }
 
-  .guide-chat-wrap {
-    max-width: 860px;
-    margin: 0 auto;
-  }
-  .guide-chat-wrap .chat-messages {
-    height: auto;
-    max-height: 420px;
-    padding: 0.5rem 0;
-  }
-  .guide-chat-wrap .msg-bubble { max-width: 100%; }
+  .map-inline-card { border-radius:var(--radius); overflow:hidden; border:1.5px solid rgba(0,119,182,0.25); }
+  .map-inline-head { display:flex; align-items:center; justify-content:space-between; background:linear-gradient(135deg,var(--ocean),var(--ocean-deep)); color:#fff; padding:0.65rem 1rem; font-weight:700; font-size:0.88rem; }
+  .map-inline-head a { color:#fff; opacity:0.9; font-size:0.78rem; font-weight:600; text-decoration:none; }
+  .map-inline-head a:hover { opacity:1; text-decoration:underline; }
+  .map-inline-frame { width:100%; height:420px; border:none; display:block; background:var(--dark); }
 
-  /* ── Length picker (short / medium / long) ── */
-  .guide-length-row {
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
-    margin: 0 0 0.6rem;
-  }
-  .guide-length-row .guide-length-label {
-    font-size: 0.78rem;
-    font-weight: 600;
-    color: var(--text-muted);
-    white-space: nowrap;
-  }
-  .guide-length-picker {
-    display: inline-flex;
-    background: var(--sand, #f4f1ea);
-    border: 1px solid rgba(116,198,157,0.25);
-    border-radius: 999px;
-    padding: 3px;
-    gap: 2px;
-  }
-  .guide-length-btn {
-    border: none;
-    background: transparent;
-    color: var(--text-muted);
-    font-family: 'DM Sans', sans-serif;
-    font-size: 0.78rem;
-    font-weight: 600;
-    padding: 0.35rem 0.85rem;
-    border-radius: 999px;
-    cursor: pointer;
-    transition: background 0.15s, color 0.15s;
-  }
-  .guide-length-btn:hover { color: var(--dark); }
-  .guide-length-btn.active {
-    background: var(--ocean, #2f9bd6);
-    color: #fff;
-  }
+  /* ── Floating corner quick-launch ── */
+  .corner-quickbar { position:fixed; right:1.3rem; bottom:1.3rem; display:flex; flex-direction:column; gap:0.55rem; z-index:60; }
+  .corner-quickbar button { width:50px; height:50px; border-radius:50%; border:none; background:var(--white); box-shadow:var(--shadow-lg); font-size:1.25rem; cursor:pointer; display:flex; align-items:center; justify-content:center; transition:transform 0.15s, background 0.15s; position:relative; }
+  .corner-quickbar button:hover { transform:scale(1.08); }
+  .corner-quickbar button.active { background:linear-gradient(135deg,var(--yellow),var(--yellow-warm)); color:var(--dark); }
+  .corner-quickbar .cq-label { position:absolute; right:60px; top:50%; transform:translateY(-50%); background:var(--dark); color:#fff; font-size:0.72rem; font-weight:600; padding:0.3rem 0.6rem; border-radius:6px; white-space:nowrap; opacity:0; pointer-events:none; transition:opacity 0.15s; }
+  .corner-quickbar button:hover .cq-label { opacity:1; }
 
-  /* ── Responsive ── */
-  @media (max-width: 768px) {
-    .guide-topics { grid-template-columns: 1fr; }
-    .guide-length-row { flex-wrap: wrap; }
+  /* ── Length picker ── */
+  .guide-length-row { display:flex; align-items:center; gap:0.6rem; margin:0 0 0.6rem; }
+  .guide-length-row .guide-length-label { font-size:0.78rem; font-weight:600; color:var(--text-muted); white-space:nowrap; }
+  .guide-length-picker { display:inline-flex; background:var(--sand,#f4f1ea); border:1px solid rgba(116,198,157,0.25); border-radius:999px; padding:3px; gap:2px; }
+  .guide-length-btn { border:none; background:transparent; color:var(--text-muted); font-family:'DM Sans',sans-serif; font-size:0.78rem; font-weight:600; padding:0.35rem 0.85rem; border-radius:999px; cursor:pointer; transition:background 0.15s, color 0.15s; }
+  .guide-length-btn:hover { color:var(--dark); }
+  .guide-length-btn.active { background:var(--ocean,#2f9bd6); color:#fff; }
+
+  .guide-toolbar { max-width:900px; margin:0 auto 0.8rem; display:flex; gap:0.5rem; flex-wrap:wrap; }
+  .guide-tool-btn { border:1px solid rgba(0,0,0,0.1); background:var(--white); color:var(--text); font-family:'DM Sans',sans-serif; font-size:0.8rem; font-weight:600; padding:0.4rem 0.85rem; border-radius:999px; cursor:pointer; transition:background 0.15s, border-color 0.15s; }
+  .guide-tool-btn:hover { background:var(--green-pale); border-color:var(--green-light); }
+  .guide-tool-btn.danger:hover { background:#fde8e8; border-color:#c0392b; color:#c0392b; }
+  .history-new-btn { border:none; background:linear-gradient(135deg,var(--yellow),var(--yellow-warm)); color:var(--dark); font-family:'DM Sans',sans-serif; font-weight:700; font-size:0.8rem; padding:0.4rem 0.8rem; border-radius:999px; cursor:pointer; }
+  .history-sidebar-search { margin:0.6rem 0.6rem 0; padding:0.55rem 0.8rem; border:2px solid #e8ede9; border-radius:10px; font-family:'DM Sans',sans-serif; font-size:0.85rem; background:var(--sand); }
+  .history-sidebar-search:focus { outline:none; border-color:var(--ocean-light); background:#fff; }
+  .history-row { display:flex; align-items:center; gap:0.2rem; margin-bottom:0.2rem; }
+  .history-row .history-sidebar-item { flex:1; min-width:0; margin-bottom:0; }
+  .hs-del { border:none; background:none; cursor:pointer; font-size:0.95rem; padding:0.4rem; border-radius:8px; opacity:0.5; }
+  .hs-del:hover { opacity:1; background:#fde8e8; }
+  .history-sidebar-footer { padding:0.7rem 1rem; border-top:1px solid rgba(0,0,0,0.08); flex-shrink:0; }
+  .history-clear-all { border:none; background:none; color:#c0392b; font-family:'DM Sans',sans-serif; font-size:0.8rem; font-weight:700; cursor:pointer; padding:0; }
+  .history-clear-all:hover { text-decoration:underline; }
+
+  /* ── Hidden gems: names first, details + map on click ── */
+  .gem-name-list { display:flex; flex-direction:column; gap:0.4rem; }
+  .gem-name-btn { text-align:left; border:1.5px solid rgba(116,198,157,0.35); background:var(--white); color:var(--dark); font-family:'DM Sans',sans-serif; font-size:0.9rem; font-weight:600; padding:0.65rem 0.9rem; border-radius:var(--radius); cursor:pointer; transition:background 0.15s, border-color 0.15s; }
+  .gem-name-btn:hover { background:var(--green-pale); }
+  .gem-name-btn.active { background:var(--green-pale); border-color:var(--green-mid); color:var(--green); }
+  .gem-more-row { margin-top:0.7rem; display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap; }
+  .gem-more-note { font-size:0.8rem; color:var(--text-muted); }
+  .gem-detail { margin-top:0.9rem; }
+  .gem-detail:empty { display:none; }
+  .gem-detail-card { border:1.5px solid rgba(0,119,182,0.25); border-radius:var(--radius); overflow:hidden; background:var(--white); }
+  .gem-detail-body { padding:0.9rem 1rem; }
+  .gem-detail-body h4 { font-family:'Playfair Display',serif; margin:0 0 0.15rem; color:var(--dark); }
+  .gem-detail-body .gcat { font-size:0.72rem; color:var(--green); font-weight:600; margin-bottom:0.5rem; text-transform:uppercase; letter-spacing:0.03em; }
+  .gem-detail-info { font-size:0.88rem; line-height:1.65; color:var(--text); }
+  .gem-detail-links { margin-top:0.6rem; display:flex; gap:1rem; flex-wrap:wrap; font-size:0.78rem; font-weight:700; }
+  .gem-detail-links a { color:var(--ocean); text-decoration:none; }
+  .gem-detail-links a:hover { text-decoration:underline; }
+  .gem-detail-frame { width:100%; height:260px; border:none; display:block; background:var(--sand); }
+
+  @media (max-width:768px) {
+    .history-toggle-btn { top:76px; left:0.8rem; width:42px; height:42px; font-size:1.05rem; }
+    .history-sidebar { padding-top:60px; }
+    .guide-length-row { flex-wrap:wrap; }
+    .map-inline-frame { height:320px; }
+    .corner-quickbar { right:0.8rem; bottom:0.8rem; }
+    .corner-quickbar button { width:44px; height:44px; font-size:1.1rem; }
+    .corner-quickbar .cq-label { display:none; }
   }
 </style>
+
+<!-- History sidebar (lives in the body, NOT inside <style>) -->
+<button type="button" id="history-toggle-btn" class="history-toggle-btn" aria-label="Show conversation history" title="Past conversations">🕘</button>
+<div class="history-overlay" id="history-overlay"></div>
+<aside class="history-sidebar" id="history-sidebar" aria-hidden="true">
+  <div class="history-sidebar-header">
+    <span>Past Conversations</span>
+    <button type="button" class="history-new-btn" onclick="newChat()">＋ New chat</button>
+    <button type="button" class="history-close-btn" id="history-close-btn" aria-label="Close">✕</button>
+  </div>
+  <input type="search" class="history-sidebar-search" id="history-search" placeholder="Search cities…" oninput="renderPastCities()" />
+  <div class="history-sidebar-list" id="history-sidebar-list">
+    <div class="history-sidebar-empty">No past conversations yet.</div>
+  </div>
+  <div class="history-sidebar-footer">
+    <button type="button" class="history-clear-all" onclick="clearAllHistory()">🗑 Delete all conversations</button>
+  </div>
+</aside>
 
 <div class="page">
   <div class="page-hero" style="background:linear-gradient(135deg,var(--dark) 0%,var(--dark-mid) 50%,var(--ocean) 100%);">
     <div class="page-hero-icon">🧭</div>
-    <h1>Know Your City, Before You Arrive</h1>
-    <p>Landmarks, culture, history — and anything else you want to know, for any city on earth.</p>
+    <h1>One Assistant. Every Tool.</h1>
+    <p>Ask for a budget plan, hidden gems, walking routes, or the city's story — it all happens right here, in one conversation.</p>
   </div>
 
   <div class="inner-page">
@@ -186,46 +163,21 @@
 
     <div class="guide-error" id="error-toast"></div>
 
-    <div class="guide-topics">
-      <button class="guide-topic-btn" id="btn-landmarks" onclick="fetchTopic('landmarks')">
-        <span class="icon">🏛️</span>
-        <span class="label">Landmarks & Sights</span>
-      </button>
-      <button class="guide-topic-btn" id="btn-culture" onclick="fetchTopic('culture')">
-        <span class="icon">🎭</span>
-        <span class="label">Culture & Traditions</span>
-      </button>
-      <button class="guide-topic-btn" id="btn-history" onclick="fetchTopic('history')">
-        <span class="icon">📜</span>
-        <span class="label">History</span>
-      </button>
-    </div>
-
-    <div class="loading-pulse" id="topic-spinner" style="display:none; max-width:860px; margin:0 auto;">
-      <div class="dot"></div><div class="dot"></div><div class="dot"></div>
-      Researching your city…
-    </div>
-
-    <div class="result-card" id="result-box" style="display:none;">
-      <h4 id="result-title"></h4>
-      <div class="result-meta">
-        <button class="speak-btn" id="speak-result-btn" onclick="speakResult()">🔊 Speak</button>
-      </div>
-      <div id="result-content"></div>
-    </div>
-
-    <div class="guide-divider">Ask anything</div>
-
     <div class="guide-chat-wrap">
-      <div class="guide-chat-label">Free-form questions about this city</div>
+      <div class="guide-chat-label">Everything shows up right here — just ask, or use the shortcuts on the right</div>
 
-      <div class="suggested-qs">
-        <button class="suggested-q" onclick="guideUseSuggested('Where can I eat cheaply like a local?')">🍜 Cheap local food?</button>
-        <button class="suggested-q" onclick="guideUseSuggested('What are the best hidden spots tourists miss?')">💎 Hidden spots?</button>
-        <button class="suggested-q" onclick="guideUseSuggested('What scams should I watch out for?')">⚠️ Common scams?</button>
+      <div class="guide-toolbar">
+        <button type="button" class="guide-tool-btn" onclick="newChat()">＋ New chat</button>
+        <button type="button" class="guide-tool-btn" onclick="exportChat()">⬇ Export</button>
+        <button type="button" class="guide-tool-btn danger" onclick="deleteCurrentChat()">🗑 Delete chat</button>
       </div>
 
       <div class="chat-messages" id="chat-messages"></div>
+
+      <div class="loading-pulse" id="topic-spinner" style="display:none;">
+        <div class="dot"></div><div class="dot"></div><div class="dot"></div>
+        Researching your city…
+      </div>
 
       <div class="guide-length-row">
         <span class="guide-length-label">Answer length:</span>
@@ -238,7 +190,7 @@
 
       <div class="chat-input-row">
         <textarea id="chat-input" rows="1"
-               placeholder="What language do they speak? Best time to visit? Local customs?"
+               placeholder="Ask anything — 'plan my budget', 'show me the map', 'find hidden gems', or any question…"
                onkeydown="if(event.key==='Enter' && !event.shiftKey){event.preventDefault(); guideSendChat();}"></textarea>
         <button class="btn-mic" id="mic-btn" onclick="toggleMic()" title="Voice input">🎤</button>
         <button class="btn-send" onclick="guideSendChat()">➤</button>
@@ -248,13 +200,24 @@
   </div>
 </div>
 
+<!-- Corner quick-launch -->
+<div class="corner-quickbar" id="cornerQuickbar">
+  <button id="qa-budget" onclick="triggerBudgetFlow()"><span>💰</span><span class="cq-label">Budget Plan</span></button>
+  <button id="qa-gems"   onclick="triggerGemsFlow()"><span>💎</span><span class="cq-label">Hidden Gems</span></button>
+  <button id="qa-map"    onclick="triggerMapFlow()"><span>🗺️</span><span class="cq-label">Map &amp; Routes</span></button>
+</div>
+
 <script>
+const MAP_URL    = "{{ url_for('map_view') }}";
+const BUDGET_URL = "{{ url_for('budget') }}";
+
 // ── State ──────────────────────────────────────────────
 let currentCity   = '';
-let currentLength = 'medium';  // 'short' | 'medium' | 'long'
-let currentAudio  = null;   // active HTMLAudioElement
-let recognition   = null;   // SpeechRecognition instance
+let currentLength = 'medium';   // 'short' | 'medium' | 'long'
+let currentAudio  = null;
+let recognition   = null;
 let isListening   = false;
+let cardSeq       = 0;
 
 const topicMeta = {
   landmarks: { emoji: '🏛️', label: 'Landmarks & Sights' },
@@ -262,59 +225,216 @@ const topicMeta = {
   history:   { emoji: '📜', label: 'History' },
 };
 
-/* ═══════════════════════════════════════════════════════
-   GUIDE PERSISTENCE — survives navigating away and back
-══════════════════════════════════════════════════════════ */
-const GUIDE_STORAGE_KEY = 'gzavibe-guide-state';
+const GUIDE_GEM_CAT_EMOJI = {
+  'Historical': '🏛️', 'Nature': '🌿', 'Museum': '🏺', 'Landmark': '📍',
+  'Market': '🛍️', 'Culture': '🎭', 'Attraction': '🎡', 'Café': '☕',
+  'Restaurant': '🍽️', 'Viewpoint': '🌅', 'Nightlife': '🌙', 'Park': '🌳',
+};
 
+const GUIDE_STORAGE_KEY  = 'gzavibe-guide-state';
+const BUDGET_STORAGE_KEY = 'gzavibe-budget-plan';
+
+/* ═══════════════════════════════════════════════════════
+   PERSISTENCE — plain text turns survive navigating away
+══════════════════════════════════════════════════════════ */
 function saveGuideState() {
-  const messages = Array.from(document.querySelectorAll('#chat-messages .msg')).map(el => ({
+  const messages = Array.from(document.querySelectorAll('#chat-messages .msg:not(.msg-rich)')).map(el => ({
     role: el.classList.contains('user') ? 'user' : 'bot',
     text: el.querySelector('.msg-bubble')?.textContent || ''
   }));
-
-  const resultBox = document.getElementById('result-box');
-  const topicResult = resultBox.style.display !== 'none' ? {
-    title: document.getElementById('result-title').textContent,
-    content: document.getElementById('result-content').textContent
-  } : null;
-
   try {
     localStorage.setItem(GUIDE_STORAGE_KEY, JSON.stringify({
-      city: currentCity, length: currentLength, messages, topicResult, ts: Date.now()
+      city: currentCity, length: currentLength, messages, ts: Date.now()
     }));
   } catch (e) { /* ignore */ }
 }
 
 function restoreGuideState() {
-  let saved;
-  try { saved = JSON.parse(localStorage.getItem(GUIDE_STORAGE_KEY)); } catch (e) { return; }
-  if (!saved || !saved.city) return;
+  let state = null;
+  try { state = JSON.parse(localStorage.getItem(GUIDE_STORAGE_KEY) || 'null'); } catch (e) { state = null; }
+  if (!state || !state.city) return;
 
-  document.getElementById('city-input').value = saved.city;
-  currentCity = saved.city;
+  currentCity = state.city;
+  document.getElementById('city-input').value = currentCity;
   document.getElementById('city-badge-text').textContent = '📍 Exploring: ' + currentCity;
   document.getElementById('city-badge').classList.add('visible');
-
-  if (saved.length) selectLength(saved.length);
-
-  if (saved.topicResult) {
-    document.getElementById('result-title').textContent = saved.topicResult.title;
-    document.getElementById('result-content').textContent = saved.topicResult.content;
-    document.getElementById('result-box').style.display = 'block';
-  }
+  if (state.length) selectLength(state.length);
 
   const box = document.getElementById('chat-messages');
   box.innerHTML = '';
-  if (saved.messages && saved.messages.length) {
-    saved.messages.forEach(m => appendMsg(m.role, m.text, true));
+  if (Array.isArray(state.messages) && state.messages.length) {
+    state.messages.forEach(m => appendMsg(m.role, m.text, true));
   } else {
-    const welcome = document.createElement('div');
-    welcome.className = 'msg bot';
-    welcome.innerHTML = '<div class="msg-avatar">🧭</div><div class="msg-content"><div class="msg-bubble">Ready when you are — ask me anything about <strong>' +
-      escapeGuideHtml(currentCity) + '</strong>, or pick a topic above.</div></div>';
-    box.appendChild(welcome);
+    showWelcome();
   }
+}
+
+/* ═══════════════════════════════════════════════════════
+   HISTORY SIDEBAR
+══════════════════════════════════════════════════════════ */
+function openHistorySidebar() {
+  document.getElementById('history-sidebar')?.classList.add('open');
+  document.getElementById('history-sidebar')?.setAttribute('aria-hidden', 'false');
+  document.getElementById('history-overlay')?.classList.add('visible');
+  loadPastCities();
+}
+
+function closeHistorySidebar() {
+  document.getElementById('history-sidebar')?.classList.remove('open');
+  document.getElementById('history-sidebar')?.setAttribute('aria-hidden', 'true');
+  document.getElementById('history-overlay')?.classList.remove('visible');
+}
+
+let pastCities = [];
+
+async function loadPastCities() {
+  try {
+    const res = await fetch('/api/history/cities');
+    if (res.ok) {
+      const data = await res.json();
+      const arr = Array.isArray(data) ? data : (data.cities || []);
+      pastCities = arr.map(c => typeof c === 'string'
+        ? { name: c, count: null }
+        : { name: c.city || c.name || '', count: c.count ?? c.message_count ?? null }
+      ).filter(c => c.name);
+    }
+  } catch (e) { /* keep previous list */ }
+  renderPastCities();
+}
+
+function renderPastCities() {
+  const list = document.getElementById('history-sidebar-list');
+  if (!list) return;
+  const q = (document.getElementById('history-search')?.value || '').trim().toLowerCase();
+  const items = pastCities.filter(c => c.name.toLowerCase().includes(q));
+
+  list.innerHTML = '';
+  if (!items.length) {
+    list.innerHTML = '<div class="history-sidebar-empty">' + (pastCities.length ? 'No matching cities.' : 'No past conversations yet.') + '</div>';
+    return;
+  }
+
+  items.forEach(c => {
+    const row = document.createElement('div');
+    row.className = 'history-row';
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'history-sidebar-item' + (c.name.toLowerCase() === currentCity.toLowerCase() ? ' active' : '');
+    const label = document.createElement('span');
+    label.className = 'hs-name';
+    label.textContent = '📍 ' + c.name;
+    btn.appendChild(label);
+    if (c.count !== null) {
+      const badge = document.createElement('span');
+      badge.className = 'hs-count';
+      badge.textContent = c.count;
+      btn.appendChild(badge);
+    }
+    btn.addEventListener('click', () => { closeHistorySidebar(); loadCityHistory(c.name); });
+
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'hs-del';
+    del.title = 'Delete this conversation';
+    del.setAttribute('aria-label', 'Delete conversation for ' + c.name);
+    del.textContent = '🗑';
+    del.addEventListener('click', () => deleteCityHistory(c.name));
+
+    row.appendChild(btn);
+    row.appendChild(del);
+    list.appendChild(row);
+  });
+}
+
+/* ═══════════════════════════════════════════════════════
+   NEW CHAT / DELETE / EXPORT
+══════════════════════════════════════════════════════════ */
+function resetChatView() {
+  stopAudio();
+  document.querySelectorAll('.corner-quickbar button').forEach(b => b.classList.remove('active'));
+  document.getElementById('chat-messages').innerHTML = '';
+  if (currentCity) showWelcome();
+  saveGuideState();
+}
+
+function newChat() {
+  closeHistorySidebar();
+  resetChatView();
+  scrollToChatInput();
+}
+
+async function deleteCityHistory(city) {
+  if (!confirm('Delete your saved conversation about "' + city + '"? This cannot be undone.')) return;
+  try {
+    const res = await fetch('/api/history/city/' + encodeURIComponent(city), { method: 'DELETE' });
+    if (!res.ok) throw new Error();
+  } catch (e) {
+    showError('Could not delete that conversation. Please try again.');
+    return;
+  }
+  if (city.toLowerCase() === currentCity.toLowerCase()) resetChatView();
+  loadPastCities();
+}
+
+function deleteCurrentChat() {
+  if (!currentCity) { showError('Set a city first — chats are saved per city.'); return; }
+  deleteCityHistory(currentCity);
+}
+
+async function clearAllHistory() {
+  if (!confirm('Delete ALL saved conversations? This cannot be undone.')) return;
+  try {
+    const res = await fetch('/api/history/cities', { method: 'DELETE' });
+    if (!res.ok) throw new Error();
+  } catch (e) {
+    showError('Could not delete conversations. Please try again.');
+    return;
+  }
+  pastCities = [];
+  try { localStorage.removeItem(GUIDE_STORAGE_KEY); } catch (e) { /* ignore */ }
+  resetChatView();
+  renderPastCities();
+}
+
+function exportChat() {
+  const rows = Array.from(document.querySelectorAll('#chat-messages .msg:not(.msg-rich)'));
+  if (!rows.length) { showError('Nothing to export yet.'); return; }
+  const lines = rows.map(el => (el.classList.contains('user') ? 'You: ' : 'GzaVibe: ') +
+    (el.querySelector('.msg-bubble')?.textContent || '').trim());
+  const blob = new Blob(['GzaVibe — ' + (currentCity || 'chat') + '\n\n' + lines.join('\n\n')], { type: 'text/plain' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'gzavibe-' + (currentCity || 'chat').toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.txt';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(a.href);
+}
+
+async function loadCityHistory(city) {
+  currentCity = city;
+  document.getElementById('city-input').value = city;
+  document.getElementById('city-badge-text').textContent = '📍 Exploring: ' + currentCity;
+  document.getElementById('city-badge').classList.add('visible');
+
+  const box = document.getElementById('chat-messages');
+  box.innerHTML = '';
+
+  try {
+    const res  = await fetch('/api/history/city/' + encodeURIComponent(city));
+    const data = await res.json();
+    if (data.messages && data.messages.length) {
+      data.messages.forEach(m => appendMsg(m.role, m.message, true));
+    } else {
+      showWelcome();
+    }
+  } catch (e) {
+    showWelcome();
+  }
+
+  saveGuideState();
+  scrollToChatInput();
 }
 
 // ── Helpers ────────────────────────────────────────────
@@ -325,7 +445,24 @@ function showError(msg) {
   setTimeout(() => el.classList.remove('visible'), 4000);
 }
 
-// ── Length picker ──────────────────────────────────────
+function scrollToChatInput() {
+  document.getElementById('chat-input')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  document.getElementById('chat-input')?.focus();
+}
+
+function escapeGuideHtml(t) {
+  return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function showWelcome() {
+  const box = document.getElementById('chat-messages');
+  const welcome = document.createElement('div');
+  welcome.className = 'msg bot';
+  welcome.innerHTML = '<div class="msg-avatar">🧭</div><div class="msg-content"><div class="msg-bubble">Ready when you are — ask me anything about <strong>' +
+    escapeGuideHtml(currentCity) + '</strong>, or use the Budget, Hidden Gems, and Map shortcuts on the right.</div></div>';
+  box.appendChild(welcome);
+}
+
 function selectLength(len) {
   currentLength = len;
   document.querySelectorAll('.guide-length-btn').forEach(b => {
@@ -339,79 +476,384 @@ function setCity() {
   if (!val) { showError('Please enter a city name first.'); return; }
   currentCity = val;
 
-  const badge = document.getElementById('city-badge');
   document.getElementById('city-badge-text').textContent = '📍 Exploring: ' + currentCity;
-  badge.classList.add('visible');
+  document.getElementById('city-badge').classList.add('visible');
+  document.querySelectorAll('.corner-quickbar button').forEach(b => b.classList.remove('active'));
 
-  document.getElementById('result-box').style.display = 'none';
-  document.querySelectorAll('.guide-topic-btn').forEach(b => b.classList.remove('active'));
-
-  const box = document.getElementById('chat-messages');
-  box.innerHTML = '';
-  const welcome = document.createElement('div');
-  welcome.className = 'msg bot';
-  welcome.innerHTML = '<div class="msg-avatar">🧭</div><div class="msg-content"><div class="msg-bubble">Ready when you are — ask me anything about <strong>' +
-    escapeGuideHtml(currentCity) + '</strong>, or pick a topic above.</div></div>';
-  box.appendChild(welcome);
-
+  document.getElementById('chat-messages').innerHTML = '';
+  showWelcome();
   saveGuideState();
-}
-
-function escapeGuideHtml(t) {
-  return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
 function ensureCity() {
   if (!currentCity) {
     const val = document.getElementById('city-input').value.trim();
-    if (val) { currentCity = val; setCity(); return true; }
-    showError('Enter a city name first.');
+    if (val) { setCity(); return true; }
+    showError('Enter a city name first — that\'s how I know where to plan for.');
+    document.getElementById('city-input')?.focus();
     return false;
   }
   return true;
 }
 
-// ── Topic fetch ────────────────────────────────────────
+function formatReply(text) {
+  return escapeGuideHtml(text)
+    .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*(.*?)\*/g, '<em>$1</em>')
+    .replace(/^#{1,3}\s(.+)$/gm, '<strong>$1</strong>')
+    .replace(/\n/g, '<br>');
+}
+
+function appendRichMsg(innerHtml) {
+  const box = document.getElementById('chat-messages');
+  const row = document.createElement('div');
+  row.className = 'msg bot msg-rich';
+  row.innerHTML = '<div class="msg-avatar">🧭</div><div class="msg-content"><div class="msg-bubble">' + innerHtml + '</div></div>';
+  box.appendChild(row);
+  box.scrollTop = box.scrollHeight;
+  return row;
+}
+
+function setActiveChip(id) {
+  document.querySelectorAll('.corner-quickbar button').forEach(b => b.classList.remove('active'));
+  document.getElementById(id)?.classList.add('active');
+}
+
+// ── Topic fetch (Landmarks / Culture / History) ──
 async function fetchTopic(topic) {
   if (!ensureCity()) return;
-
-  document.querySelectorAll('.guide-topic-btn').forEach(b => b.classList.remove('active'));
-  document.getElementById('btn-' + topic).classList.add('active');
-  document.getElementById('result-box').style.display = 'none';
-  document.getElementById('topic-spinner').style.display = 'flex';
+  setActiveChip('qa-' + topic);
   stopAudio();
+
+  const meta = topicMeta[topic];
+  appendMsg('user', meta.label + ' in ' + currentCity + '?', true);
+
+  const spinner = document.getElementById('topic-spinner');
+  spinner.style.display = 'flex';
 
   try {
     const res  = await fetch('/api/guide', {
-      method:  'POST',
+      method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify({ city: currentCity, topic, length: currentLength })
+      body: JSON.stringify({ city: currentCity, topic, length: currentLength })
     });
     const data = await res.json();
     if (data.error) { showError(data.error); return; }
 
-    const meta = topicMeta[topic];
-    document.getElementById('result-title').textContent =
-      meta.emoji + ' ' + meta.label + ' — ' + currentCity;
-    document.getElementById('result-content').textContent = data.reply;
-    document.getElementById('result-box').style.display = 'block';
-
-    const sb = document.getElementById('speak-result-btn');
-    sb.classList.remove('speaking');
-    sb.textContent = '🔊 Speak';
-
-    saveGuideState();
+    appendRichMsg(
+      '<div class="guide-result-card"><h4>' + meta.emoji + ' ' + meta.label + ' — ' + escapeGuideHtml(currentCity) + '</h4>' +
+      '<div>' + formatReply(data.reply) + '</div>' +
+      '<button class="speak-btn" style="margin-top:0.6rem" onclick="speakText(' + escapeGuideHtml(JSON.stringify(data.reply)) + ', this)">🔊 Listen</button></div>'
+    );
   } catch (e) {
     showError('Something went wrong. Please try again.');
   } finally {
-    document.getElementById('topic-spinner').style.display = 'none';
+    spinner.style.display = 'none';
   }
 }
 
-// ── Chat ───────────────────────────────────────────────
-// NOTE: renamed from sendChat/useSuggested -> guideSendChat/guideUseSuggested
-// to avoid a global-scope collision with the identically named functions
-// defined in main.js (used by the separate /chat page).
+/* ═══════════════════════════════════════════════════════
+   BUDGET
+══════════════════════════════════════════════════════════ */
+function triggerBudgetFlow() {
+  if (!ensureCity()) return;
+  setActiveChip('qa-budget');
+  appendMsg('user', 'Help me plan a budget for ' + currentCity, true);
+
+  const id = 'bf' + (cardSeq++);
+  appendRichMsg(
+    '<div class="budget-setup-card">' +
+      '<div class="card-title">💰 Budget plan for ' + escapeGuideHtml(currentCity) + '</div>' +
+      '<div class="budget-form-row">' +
+        '<label>Days<input type="number" min="1" max="30" value="3" id="' + id + '-days"></label>' +
+        '<label>$ per day<input type="number" min="5" max="2000" value="50" id="' + id + '-amount"></label>' +
+      '</div>' +
+      '<button class="btn btn-yellow btn-sm" onclick="submitBudgetForm(\'' + id + '\')">Generate Plan →</button>' +
+    '</div>'
+  );
+}
+
+function savePlanToGuideBudgetStorage(payload) {
+  try {
+    localStorage.setItem(BUDGET_STORAGE_KEY, JSON.stringify({ ...payload, ts: Date.now() }));
+  } catch (e) { /* ignore */ }
+}
+
+async function submitBudgetForm(id) {
+  const days   = document.getElementById(id + '-days').value || '3';
+  const amount = document.getElementById(id + '-amount').value || '50';
+  const wake   = '08:00';
+  const card   = document.getElementById(id + '-days').closest('.budget-setup-card');
+  const box    = document.getElementById('chat-messages');
+
+  card.innerHTML = '<div class="loading-pulse" style="padding:0"><div class="dot"></div><div class="dot"></div><div class="dot"></div> Building your budget plan…</div>';
+  box.scrollTop = box.scrollHeight;
+
+  const prompt = `You are GzaVibe, an expert budget travel planner.
+
+Create a detailed ${days}-day budget travel itinerary for: ${currentCity}
+Daily budget: $${amount} USD per person
+Wake-up time: ${wake}
+
+IMPORTANT: Return ONLY valid JSON — no markdown, no backticks, no explanation before or after.
+
+Use this exact structure:
+{
+  "city": "City Name, Country",
+  "currency_tip": "one practical sentence about local currency or payment",
+  "days": [
+    {
+      "day": 1,
+      "theme": "Arrival & First Impressions",
+      "budget_breakdown": {
+        "food": 15,
+        "transport": 5,
+        "activities": 8,
+        "accommodation": 12,
+        "misc": 5
+      },
+      "events": [
+        {
+          "time": "08:00",
+          "type": "eat",
+          "title": "Breakfast at Pho Gia Truyen",
+          "detail": "Classic Hanoi pho for about 40,000 VND ($1.60). Order the tai chin (rare and well-done beef) — locals queue here every morning.",
+          "cost": 2
+        }
+      ]
+    }
+  ]
+}
+
+Rules:
+- Start every day at ${wake}
+- Include 7–9 events per day with realistic, sequential times
+- Types must be: eat, see, move, sleep, or tip
+- Use REAL place names specific to ${currentCity}
+- Give prices in both local currency and USD
+- budget_breakdown values must sum close to $${amount}
+- Make it genuinely useful — specific streets, neighborhoods, what to order`;
+
+  const doneHtml = (title) =>
+    '<div class="card-title">✅ ' + title + '</div>' +
+    '<button class="btn btn-yellow btn-sm" onclick="window.location.href=\'' + BUDGET_URL + '\'">Done — View Full Plan →</button>';
+
+  try {
+    const resp = await fetch('/api/budget_structured', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ city: currentCity, budget: amount, days, wake, prompt })
+    });
+    const data = await resp.json();
+    const raw  = (data.reply || '').replace(/```json|```/g, '').trim();
+    const plan = JSON.parse(raw);
+
+    savePlanToGuideBudgetStorage({
+      type: 'structured', mode: 'multiday',
+      city: currentCity, budget: amount, days, wake,
+      planData: plan, planMeta: `${days}-day plan · $${amount}/day`
+    });
+
+    card.innerHTML = doneHtml('Your ' + escapeGuideHtml(days) + '-day plan for ' + escapeGuideHtml(currentCity) + ' is ready');
+
+  } catch (e) {
+    // Fallback: plain-text plan via /api/budget
+    try {
+      const resp2 = await fetch('/api/budget', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ city: currentCity, budget: amount, days })
+      });
+      const data2 = await resp2.json();
+
+      savePlanToGuideBudgetStorage({
+        type: 'markdown', mode: 'multiday',
+        city: currentCity, budget: amount, days, wake,
+        text: data2.reply || 'Could not generate plan.', daysLabel: days
+      });
+
+      card.innerHTML = doneHtml('Your plan for ' + escapeGuideHtml(currentCity) + ' is ready');
+
+    } catch (e2) {
+      card.innerHTML = '<p style="color:#c0392b">Could not generate a budget plan. Please try again.</p>';
+    }
+  }
+  box.scrollTop = box.scrollHeight;
+}
+
+/* ═══════════════════════════════════════════════════════
+   HIDDEN GEMS
+══════════════════════════════════════════════════════════ */
+const GEM_PAGE = 5;
+const gemSessions = {};
+
+function normalizeGems(data) {
+  const arr = data.places || (data.results || []).map(r => ({ name: r.title, description: r.snippet, url: r.url }));
+  return (arr || []).filter(p => p && p.name);
+}
+
+async function fetchGemBatch(city, exclude) {
+  const res = await fetch('/api/gems', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ city, exclude })
+  });
+  return normalizeGems(await res.json());
+}
+
+function gemsAdd(sess, places) {
+  let added = 0;
+  places.forEach(p => {
+    const k = String(p.name).trim().toLowerCase();
+    if (!sess.seen.has(k)) { sess.seen.add(k); sess.all.push(p); added++; }
+  });
+  return added;
+}
+
+async function triggerGemsFlow() {
+  if (!ensureCity()) return;
+  setActiveChip('qa-gems');
+  appendMsg('user', 'Show me hidden gems in ' + currentCity, true);
+
+  const id  = 'gm' + (cardSeq++);
+  const row = appendRichMsg('<div class="loading-pulse" style="padding:0"><div class="dot"></div><div class="dot"></div><div class="dot"></div> Digging up local secrets…</div>');
+  const bubble = row.querySelector('.msg-bubble');
+  const box = document.getElementById('chat-messages');
+
+  try {
+    const places = await fetchGemBatch(currentCity, []);
+    if (!places.length) {
+      bubble.innerHTML = '<p style="color:#c0392b">Could not find hidden gems for this city right now.</p>';
+      return;
+    }
+    const sess = gemSessions[id] = { city: currentCity, all: [], seen: new Set(), shown: 0, done: false };
+    gemsAdd(sess, places);
+
+    bubble.innerHTML =
+      '<div class="card-title">💎 Hidden Gems — ' + escapeGuideHtml(currentCity) + '</div>' +
+      '<div class="gem-name-list" id="' + id + '-list"></div>' +
+      '<div class="gem-more-row"><button type="button" class="guide-tool-btn" id="' + id + '-more" onclick="gemsMore(\'' + id + '\')">Show 5 more</button>' +
+      '<span class="gem-more-note" id="' + id + '-note"></span></div>' +
+      '<div class="gem-detail" id="' + id + '-detail"></div>';
+    await gemsMore(id);
+  } catch (e) {
+    bubble.innerHTML = '<p style="color:#c0392b">Something went wrong finding gems. Please try again.</p>';
+  } finally {
+    box.scrollTop = box.scrollHeight;
+  }
+}
+
+async function gemsMore(id) {
+  const sess = gemSessions[id];
+  const btn  = document.getElementById(id + '-more');
+  const note = document.getElementById(id + '-note');
+  const list = document.getElementById(id + '-list');
+  if (!sess || !btn) return;
+
+  // Buffer running low → ask the server for more it hasn't shown yet
+  if (sess.shown + GEM_PAGE > sess.all.length && !sess.done) {
+    btn.disabled = true;
+    btn.textContent = 'Finding more…';
+    try {
+      const places = await fetchGemBatch(sess.city, sess.all.map(p => p.name));
+      if (!gemsAdd(sess, places)) sess.done = true;
+    } catch (e) {
+      showError('Could not load more gems. Please try again.');
+    }
+    btn.disabled = false;
+    btn.textContent = 'Show 5 more';
+  }
+
+  const next = sess.all.slice(sess.shown, sess.shown + GEM_PAGE);
+  sess.shown += next.length;
+  next.forEach(p => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'gem-name-btn';
+    b.textContent = (GUIDE_GEM_CAT_EMOJI[p.category] || '💎') + ' ' + p.name;
+    b.addEventListener('click', () => gemShow(id, p, b));
+    list.appendChild(b);
+  });
+
+  if (!next.length || (sess.done && sess.shown >= sess.all.length)) {
+    btn.style.display = 'none';
+    note.textContent = 'That\'s all the hidden gems I could find for ' + sess.city + '.';
+  }
+  const box = document.getElementById('chat-messages');
+  box.scrollTop = box.scrollHeight;
+}
+
+async function fetchGemInfo(city, name) {
+  const res = await fetch('/api/guide', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ city, message: 'Tell me about ' + name + ' in ' + city + ' in 3 or 4 sentences.', length: 'short' })
+  });
+  const txt = await res.text();
+  try { const j = JSON.parse(txt); return j.reply || j.error || txt; } catch (e) { return txt; }
+}
+
+function gemShow(id, p, btn) {
+  const sess = gemSessions[id];
+  document.querySelectorAll('#' + id + '-list .gem-name-btn').forEach(x => x.classList.remove('active'));
+  btn.classList.add('active');
+
+  const lat = p.lat ?? p.latitude, lng = p.lng ?? p.lon ?? p.longitude;
+  const q = (lat != null && lng != null) ? lat + ',' + lng : p.name + ', ' + sess.city;
+  const embed = 'https://www.google.com/maps?q=' + encodeURIComponent(q) + '&z=16&output=embed';
+  const open  = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q);
+
+  const d = document.getElementById(id + '-detail');
+  d.innerHTML =
+    '<div class="gem-detail-card"><div class="gem-detail-body">' +
+      '<h4>' + escapeGuideHtml(p.name) + '</h4>' +
+      '<div class="gcat">' + escapeGuideHtml(p.category || 'Hidden Gem') + '</div>' +
+      '<div class="gem-detail-info"></div>' +
+      '<div class="gem-detail-links"><a href="' + open + '" target="_blank" rel="noopener">Open in Google Maps ↗</a>' +
+      '<a href="#" class="gem-chat-link">Ask in chat →</a></div>' +
+    '</div><iframe class="gem-detail-frame" loading="lazy" src="' + embed + '"></iframe></div>';
+
+  const infoEl = d.querySelector('.gem-detail-info');
+  const known  = p.history || p.description;
+  if (known) {
+    infoEl.textContent = known;
+  } else {
+    infoEl.textContent = 'Loading details…';
+    fetchGemInfo(sess.city, p.name)
+      .then(t => { infoEl.textContent = t || 'No details available yet.'; })
+      .catch(() => { infoEl.textContent = 'Could not load details. Try "Ask in chat".'; });
+  }
+  d.querySelector('.gem-chat-link').addEventListener('click', (e) => { e.preventDefault(); askAboutGem(p.name); });
+
+  d.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function askAboutGem(name) {
+  document.getElementById('chat-input').value = 'Tell me more about ' + name;
+  guideSendChat();
+}
+
+/* ═══════════════════════════════════════════════════════
+   MAP & ROUTES
+══════════════════════════════════════════════════════════ */
+function triggerMapFlow() {
+  setActiveChip('qa-map');
+  appendMsg('user', 'Show me the map', true);
+  appendRichMsg(
+    '<div class="map-inline-card">' +
+      '<div class="map-inline-head"><span>🗺️ Map &amp; Walking Routes</span><a href="' + MAP_URL + '" target="_blank" rel="noopener">Open full screen ↗</a></div>' +
+      '<iframe class="map-inline-frame" src="' + MAP_URL + '" loading="lazy"></iframe>' +
+    '</div>'
+  );
+}
+
+/* ═══════════════════════════════════════════════════════
+   FREE-FORM CHAT with light intent routing
+══════════════════════════════════════════════════════════ */
+const BUDGET_INTENT = /\b(budget|how much (would|will|does|to)|daily cost|cost of (living|travel)|afford|spend per day|money to bring)\b/i;
+const MAP_INTENT    = /\b(show (me )?the map|map\b|walking route|bus (line|stop|route)|how do i get|directions to|navigate to)\b/i;
+const GEMS_INTENT   = /\b(hidden gems?|secret spot|off[- ]the[- ]beaten[- ]path|underrated (place|spot)|local(s)? (hang out|favou?rite spot))\b/i;
+
 function guideUseSuggested(q) {
   document.getElementById('chat-input').value = q;
   guideSendChat();
@@ -424,22 +866,28 @@ async function guideSendChat() {
   if (!ensureCity()) return;
 
   input.value = '';
+
+  if (BUDGET_INTENT.test(message)) { appendMsg('user', message); triggerBudgetFlow(); return; }
+  if (MAP_INTENT.test(message))    { appendMsg('user', message); triggerMapFlow();    return; }
+  if (GEMS_INTENT.test(message))   { appendMsg('user', message); triggerGemsFlow();   return; }
+
   appendMsg('user', message);
+  document.querySelectorAll('.corner-quickbar button').forEach(b => b.classList.remove('active'));
 
   const box = document.getElementById('chat-messages');
   const loadingId = 'guide-loading-' + Date.now();
   const loadingDiv = document.createElement('div');
   loadingDiv.className = 'msg bot';
   loadingDiv.id = loadingId;
-  loadingDiv.innerHTML = '<div class="msg-avatar">🧭</div><div class="msg-content"><div class="msg-bubble" id="'+loadingId+'-bubble"><div class="loading-pulse" style="padding:0"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div></div></div>';
+  loadingDiv.innerHTML = '<div class="msg-avatar">🧭</div><div class="msg-content"><div class="msg-bubble" id="' + loadingId + '-bubble"><div class="loading-pulse" style="padding:0"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div></div></div>';
   box.appendChild(loadingDiv);
   box.scrollTop = box.scrollHeight;
 
   try {
     const res = await fetch('/api/guide', {
-      method:  'POST',
+      method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify({ city: currentCity, message, length: currentLength })
+      body: JSON.stringify({ city: currentCity, message, length: currentLength })
     });
 
     if (!res.ok) {
@@ -467,8 +915,7 @@ async function guideSendChat() {
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
-      const chunk = decoder.decode(value, { stream: true });
-      fullText += chunk;
+      fullText += decoder.decode(value, { stream: true });
       if (first) { bubble.innerHTML = ''; first = false; }
       bubble.textContent = fullText;
       box.scrollTop = box.scrollHeight;
@@ -506,6 +953,17 @@ function appendMsg(role, text, skipSave) {
     speakBtn.textContent = '🔊 Listen';
     speakBtn.onclick = () => speakText(text, speakBtn);
     content.appendChild(speakBtn);
+
+    const copyBtn = document.createElement('button');
+    copyBtn.className = 'speak-btn';
+    copyBtn.style.marginLeft = '0.4rem';
+    copyBtn.textContent = '📋 Copy';
+    copyBtn.onclick = async () => {
+      try { await navigator.clipboard.writeText(text); copyBtn.textContent = '✓ Copied'; }
+      catch (e) { copyBtn.textContent = 'Copy failed'; }
+      setTimeout(() => { copyBtn.textContent = '📋 Copy'; }, 1500);
+    };
+    content.appendChild(copyBtn);
   }
 
   row.appendChild(avatar);
@@ -518,10 +976,7 @@ function appendMsg(role, text, skipSave) {
 
 // ── TTS ────────────────────────────────────────────────
 function stopAudio() {
-  if (currentAudio) {
-    currentAudio.pause();
-    currentAudio = null;
-  }
+  if (currentAudio) { currentAudio.pause(); currentAudio = null; }
 }
 
 async function speakText(text, triggerBtn) {
@@ -537,45 +992,31 @@ async function speakText(text, triggerBtn) {
   triggerBtn.classList.add('speaking');
   triggerBtn.textContent = '⏹ Stop';
 
+  const reset = () => {
+    triggerBtn.classList.remove('speaking');
+    triggerBtn.textContent = triggerBtn.dataset.origLabel || '🔊 Listen';
+  };
+
   try {
     const res = await fetch('/api/tts', {
-      method:  'POST',
+      method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify({ text: text.slice(0, 2000) })
+      body: JSON.stringify({ text: text.slice(0, 2000) })
     });
-    if (!res.ok) { showError('TTS unavailable.'); return; }
+    if (!res.ok) { reset(); showError('TTS unavailable.'); return; }
 
-    const blob = await res.blob();
-    const url  = URL.createObjectURL(blob);
+    const blob  = await res.blob();
+    const url   = URL.createObjectURL(blob);
     const audio = new Audio(url);
     currentAudio = audio;
 
-    audio.onended = () => {
-      triggerBtn.classList.remove('speaking');
-      triggerBtn.textContent = triggerBtn.dataset.origLabel || '🔊 Listen';
-      URL.revokeObjectURL(url);
-      currentAudio = null;
-    };
-    audio.onerror = () => {
-      triggerBtn.classList.remove('speaking');
-      triggerBtn.textContent = triggerBtn.dataset.origLabel || '🔊 Listen';
-      showError('Audio playback failed.');
-      currentAudio = null;
-    };
-
+    audio.onended = () => { reset(); URL.revokeObjectURL(url); currentAudio = null; };
+    audio.onerror = () => { reset(); showError('Audio playback failed.'); currentAudio = null; };
     audio.play();
   } catch (e) {
-    triggerBtn.classList.remove('speaking');
-    triggerBtn.textContent = triggerBtn.dataset.origLabel || '🔊 Listen';
+    reset();
     showError('TTS request failed.');
   }
-}
-
-async function speakResult() {
-  const text = document.getElementById('result-content').textContent.trim();
-  if (!text) return;
-  const btn = document.getElementById('speak-result-btn');
-  await speakText(text, btn);
 }
 
 // ── Voice input ────────────────────────────────────────
@@ -584,15 +1025,11 @@ function toggleMic() {
     showError('Voice input is not supported in this browser. Try Chrome.');
     return;
   }
-
-  if (isListening) {
-    recognition && recognition.stop();
-    return;
-  }
+  if (isListening) { recognition && recognition.stop(); return; }
 
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   recognition = new SpeechRecognition();
-  recognition.lang        = 'en-US';
+  recognition.lang = 'en-US';
   recognition.interimResults = false;
   recognition.maxAlternatives = 1;
 
@@ -603,47 +1040,52 @@ function toggleMic() {
     micBtn.classList.add('listening');
     micBtn.title = 'Listening… click to stop';
   };
-
   recognition.onresult = (event) => {
-    const transcript = event.results[0][0].transcript;
-    document.getElementById('chat-input').value = transcript;
+    document.getElementById('chat-input').value = event.results[0][0].transcript;
   };
-
   recognition.onerror = (event) => {
     if (event.error !== 'aborted') showError('Mic error: ' + event.error);
   };
-
   recognition.onend = () => {
     isListening = false;
     micBtn.classList.remove('listening');
     micBtn.title = 'Voice input';
-    const val = document.getElementById('chat-input').value.trim();
-    if (val) guideSendChat();
+    if (document.getElementById('chat-input').value.trim()) guideSendChat();
   };
 
   recognition.start();
 }
 
-// ── Load on page entry: either a Hidden Gems deep link, or the saved session ──
-// URL looks like: /guide?city=Tbilisi&gem=Betlemi%20Church
-document.addEventListener('DOMContentLoaded', function() {
+// ── Load on page entry ──
+// URL can carry: ?city=Tbilisi&gem=Betlemi%20Church   (deep link from a gem card)
+//                ?city=Tbilisi&tool=budget|gems|map    (deep link from Home / nav)
+document.addEventListener('DOMContentLoaded', function () {
+  // Sidebar wiring first, so it works on every path (including deep links)
+  document.getElementById('history-toggle-btn')?.addEventListener('click', openHistorySidebar);
+  document.getElementById('history-close-btn')?.addEventListener('click', closeHistorySidebar);
+  document.getElementById('history-overlay')?.addEventListener('click', closeHistorySidebar);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeHistorySidebar(); });
+
   const params = new URLSearchParams(location.search);
   const gem  = params.get('gem');
   const city = params.get('city');
+  const tool = params.get('tool');
 
   if (city) {
     document.getElementById('city-input').value = city;
     setCity();
-    if (gem) {
-      setTimeout(() => {
-        document.getElementById('chat-input').value = `Tell me about ${gem}`;
-        guideSendChat();
-      }, 150);
-    }
+    if (gem)                  setTimeout(() => askAboutGem(gem), 150);
+    else if (tool === 'budget') setTimeout(triggerBudgetFlow, 150);
+    else if (tool === 'gems')   setTimeout(triggerGemsFlow, 150);
+    else if (tool === 'map')    setTimeout(triggerMapFlow, 150);
     return;
   }
 
   restoreGuideState();
+
+  if (currentCity && tool === 'budget') setTimeout(triggerBudgetFlow, 150);
+  else if (currentCity && tool === 'gems') setTimeout(triggerGemsFlow, 150);
+  else if (currentCity && tool === 'map')  setTimeout(triggerMapFlow, 150);
 });
 </script>
 

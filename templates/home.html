@@ -5,14 +5,15 @@
 
   <!-- Hero -->
   <section class="hero">
-    <div class="hero-badge">✦ AI-Powered Travel Intelligence</div>
+    <div class="hero-badge">✦ One AI Assistant. Every Travel Tool.</div>
     <h1>Travel Smart.<br><span>Explore Deeper.</span></h1>
-    <p>GzaVibe uses real-time AI to help you stay safe, travel cheap, and discover the hidden soul of any city in the world.</p>
+    <p>GzaVibe uses real-time AI to help you stay safe, travel cheap, and discover the hidden soul of any city in the world — all from a single chat.</p>
 
     <div class="hero-cta">
-      <a href="{{ url_for('guide') }}" class="btn btn-yellow">💬 Ask AI</a>
-      <a href="{{ url_for('map_view') }}" class="btn btn-outline" style="color:white;border-color:rgba(255,255,255,0.5)">🗺 Map Explorer</a>
+      <a href="{{ url_for('guide') }}" class="btn btn-yellow">💬 Start Exploring →</a>
+      <a href="#how-it-works" class="btn btn-outline" style="color:white;border-color:rgba(255,255,255,0.5)">See how it works</a>
     </div>
+    <p style="color:rgba(255,255,255,0.55);font-size:0.82rem;margin-top:0.9rem;">One chat. Budgets, hidden gems, maps &amp; the city guide — all in one place.</p>
 
     <div class="hero-stats">
       <div class="stat-item"><div class="stat-num">195+</div><div class="stat-label">Countries covered</div></div>
@@ -31,35 +32,35 @@
   <!-- Features -->
   <section class="section" style="background:var(--sand);">
     <div class="container">
-      <p class="section-title">Everything you need to travel confidently</p>
-      <p class="section-sub">Four powerful AI tools, one platform.</p>
+      <p class="section-title">Everything you need, in one conversation</p>
+      <p class="section-sub">No more jumping between pages — ask your AI assistant, or tap a shortcut, and the right tool opens right in the chat.</p>
 
       <div class="feature-grid">
         <div class="feature-card">
           <div class="feature-icon">🗺️</div>
           <h3>Map Explorer</h3>
-          <p>Explore nearby places, plan routes, and find bus lines on an interactive dark-mode map centered on your location.</p>
-          <a href="{{ url_for('map_view') }}" class="btn btn-outline">Open Map</a>
+          <p>Explore nearby places, plan walking routes, and find bus lines on an interactive map — pulled up inline whenever you ask.</p>
+          <a href="{{ url_for('guide') }}?tool=map" class="btn btn-outline">Open in Chat</a>
         </div>
 
         <div class="feature-card">
           <div class="feature-icon">💰</div>
           <h3>Budget Optimizer</h3>
-          <p>Set your daily budget and get a full AI-generated travel plan with cheap eats, transport, and free attractions.</p>
-          <a href="{{ url_for('budget') }}" class="btn btn-outline">Plan Budget</a>
+          <p>Ask for a budget plan and a quick form drops into the chat — set your days and $/day, and get a full AI travel plan instantly.</p>
+          <a href="{{ url_for('guide') }}?tool=budget" class="btn btn-outline">Open in Chat</a>
         </div>
 
         <div class="feature-card">
           <div class="feature-icon">💎</div>
           <h3>Hidden Gems</h3>
-          <p>Skip the tourist traps. Discover secret cafes, local spots, underground nightlife, and authentic experiences.</p>
-          <a href="{{ url_for('gems') }}" class="btn btn-outline">Find Gems</a>
+          <p>Skip the tourist traps. Ask for hidden gems and secret cafes, local spots, and authentic experiences appear as cards in the chat.</p>
+          <a href="{{ url_for('guide') }}?tool=gems" class="btn btn-outline">Open in Chat</a>
         </div>
 
         <div class="feature-card">
           <div class="feature-icon">🧭</div>
           <h3>City Guide &amp; AI Chat</h3>
-          <p>Deep-dive into any city's landmarks, culture, and history — then ask anything else, like "Where do locals eat?" or "How do I get from A to B cheaply?", with voice input and audio answers.</p>
+          <p>Deep-dive into any city's landmarks, culture, and history — then ask anything else, like "Where do locals eat?", with voice input and audio answers.</p>
           <a href="{{ url_for('guide') }}" class="btn btn-outline">Open Guide</a>
         </div>
       </div>
@@ -67,7 +68,7 @@
   </section>
 
   <!-- How it works -->
-  <section class="section" style="background:white;">
+  <section class="section" id="how-it-works" style="background:white;">
     <div class="container">
       <p class="section-title">How GzaVibe works</p>
       <p class="section-sub">Three steps to smarter travel.</p>
@@ -78,14 +79,14 @@
           <p>Enter any city or country in the world. GzaVibe instantly loads AI insights for your destination.</p>
         </div>
         <div class="feature-card" style="text-align:center;">
-          <div style="font-size:3rem;margin-bottom:0.5rem;">🤖</div>
-          <h3>2. Get AI Insights</h3>
-          <p>Our AI analyzes safety, costs, hidden spots, and local knowledge in real time — updated for every query.</p>
+          <div style="font-size:3rem;margin-bottom:0.5rem;">💬</div>
+          <h3>2. Ask in One Chat</h3>
+          <p>Budget, hidden gems, maps, culture, history — just ask, or tap a shortcut. Everything appears right in the conversation.</p>
         </div>
         <div class="feature-card" style="text-align:center;">
           <div style="font-size:3rem;margin-bottom:0.5rem;">✈️</div>
           <h3>3. Travel Smarter</h3>
-          <p>Use your personalized guide to navigate confidently, save money, and experience places like a local.</p>
+          <p>Use your personalized assistant to navigate confidently, save money, and experience places like a local.</p>
         </div>
       </div>
     </div>

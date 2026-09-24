@@ -27,10 +27,7 @@
   </a>
   <div class="nav-links">
     <a href="{{ url_for('home') }}"    class="nav-link {% if request.endpoint=='home'    %}active{% endif %}">Home</a>
-    <a href="{{ url_for('budget') }}"  class="nav-link {% if request.endpoint=='budget'  %}active{% endif %}">Budget</a>
-    <a href="{{ url_for('gems') }}"    class="nav-link {% if request.endpoint=='gems'    %}active{% endif %}">Hidden Gems</a>
-    <a href="{{ url_for('guide') }}"    class="nav-link {% if request.endpoint=='guide'  %}active{% endif %}">Guide</a>
-    <a href="{{ url_for('map_view') }}" class="nav-link {% if request.endpoint=='map_view' %}active{% endif %}">Map</a>
+    <a href="{{ url_for('guide') }}" class="nav-link btn btn-yellow {% if request.endpoint=='guide' %}active{% endif %}">Start →</a>
   </div>
   <div class="nav-right">
     <button class="theme-toggle" id="themeToggle" onclick="toggleTheme()" title="Toggle dark mode" aria-label="Toggle dark mode">🌙</button>
@@ -44,12 +41,9 @@
 </nav>
 <div class="nav-mobile-menu" id="mobileMenu">
   <a href="{{ url_for('home') }}"    onclick="toggleMenu()">Home</a>
-  <a href="{{ url_for('budget') }}"  onclick="toggleMenu()">Budget</a>
-  <a href="{{ url_for('gems') }}"    onclick="toggleMenu()">Hidden Gems</a>
-  <a href="{{ url_for('guide') }}"   onclick="toggleMenu()">Guide</a>
+  <a href="{{ url_for('guide') }}"   onclick="toggleMenu()">Start →</a>
   <a href="{{ url_for('profile') }}" onclick="toggleMenu()">Profile</a>
   <a href="{{ url_for('logout') }}"  onclick="toggleMenu()">Logout</a>
-  <a href="{{ url_for('map_view') }}"  onclick="toggleMenu()">Map</a>
   <button class="theme-toggle-mobile" onclick="toggleTheme()">🌙 Toggle dark mode</button>
 </div>
 {% endif %}
@@ -69,3 +63,4 @@
 {% block extra_js %}{% endblock %}
 </body>
 </html>
+<!--base.html-->

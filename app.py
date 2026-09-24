@@ -22,6 +22,7 @@ import time as time_module
 import itertools
 import uuid
 from markupsafe import escape
+from sqlalchemy import func
 
 
 load_dotenv(dotenv_path=os.path.join(os.path.dirname(__file__), '.env'))
@@ -53,6 +54,10 @@ PLAN_RANK = {'free': 0, 'premium': 1, 'premium_plus': 2}
 
 VALID_PLANS = {'free', 'premium', 'premium_plus'}
 PAID_PLANS  = {'premium', 'premium_plus'}
+
+
+
+
 
 
 def has_plan(required: str) -> bool:
@@ -674,6 +679,65 @@ def profile():
 
 
 # ── API endpoints ─────────────────────────────────────────────────────────────
+
+@app.route('/api/history/cities')
+@login_required
+def api_history_cities():
+    rows = db.session.query(
+        ChatHistory.city,
+        db.func.count(ChatHistory.id)
+    ).filter_by(
+        user_id=session['user_id']
+    ).filter(
+        ChatHistory.city.isnot(None), ChatHistory.city != ''
+    ).group_by(ChatHistory.city).all()
+
+    cities = [{'city': c, 'count': n} for c, n in rows]
+    cities.sort(key=lambda x: x['count'], reverse=True)
+    return jsonify({'cities': cities})
+
+
+@app.route('/api/history/city/<city>')
+@login_required
+def api_history_city(city):
+    msgs = ChatHistory.query.filter_by(
+        user_id=session['user_id'], city=city, page='guide'
+    ).order_by(ChatHistory.timestamp.asc()).limit(100).all()
+
+    return jsonify({
+        'city': city,
+        'messages': [
+            {'role': m.role, 'message': m.message, 'timestamp': m.timestamp.isoformat()}
+            for m in msgs
+        ]
+    })
+
+
+@app.route('/api/history/city/<city>', methods=['DELETE'])
+def delete_city_history(city):
+    try:
+        n = ChatHistory.query.filter(
+            func.lower(ChatHistory.city) == city.lower()
+        ).delete(synchronize_session=False)
+        db.session.commit()
+        return jsonify({'ok': True, 'deleted': n})
+    except Exception as e:
+        db.session.rollback()
+        app.logger.exception("delete city history failed")
+        return jsonify({'ok': False, 'error': str(e)}), 500
+
+
+@app.route('/api/history/cities', methods=['DELETE'])
+def delete_all_history():
+    try:
+        n = ChatHistory.query.delete()
+        db.session.commit()
+        return jsonify({'ok': True, 'deleted': n})
+    except Exception as e:
+        db.session.rollback()
+        app.logger.exception("delete all history failed")
+        return jsonify({'ok': False, 'error': str(e)}), 500
+
 
 # ── Existing multi-day routes (unchanged) ──────────────────────────────
 
