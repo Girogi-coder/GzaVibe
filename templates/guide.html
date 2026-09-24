@@ -109,14 +109,33 @@
   .gem-detail-links a:hover { text-decoration:underline; }
   .gem-detail-frame { width:100%; height:260px; border:none; display:block; background:var(--sand); }
 
+  .history-actions { display:flex; flex-direction:column; gap:0.4rem; padding:0.8rem 0.6rem 0; flex-shrink:0; }
+  .history-action-btn { text-align:left; border:1px solid rgba(0,0,0,0.1); background:var(--white); color:var(--text); font-family:'DM Sans',sans-serif; font-size:0.85rem; font-weight:600; padding:0.65rem 0.9rem; border-radius:var(--radius); cursor:pointer; transition:background 0.15s, border-color 0.15s; }
+  .history-action-btn:hover { background:var(--green-pale); border-color:var(--green-light); }
+  .history-action-btn.primary { border:none; background:linear-gradient(135deg,var(--yellow),var(--yellow-warm)); color:var(--dark); font-weight:700; }
+  .history-action-btn.danger:hover { background:#fde8e8; border-color:#c0392b; color:#c0392b; }
+
   @media (max-width:768px) {
-    .history-toggle-btn { top:76px; left:0.8rem; width:42px; height:42px; font-size:1.05rem; }
+    /* hero banner is desktop-only */
+    .page-hero { display:none !important; }
+    .page .inner-page { margin-top:0 !important; padding-top:0.8rem; padding-bottom:5.5rem; }
+
+    /* city picker: history button + input + Set City on one line */
+    .city-picker { display:flex !important; flex-direction:row !important; flex-wrap:nowrap !important; align-items:flex-end !important; gap:0.5rem !important; padding:0.7rem !important; }
+    .city-picker .form-group { flex:1 1 auto; min-width:0; width:auto !important; margin:0 !important; }
+    .city-picker .form-group input { width:100%; }
+    .city-picker .btn { flex:0 0 auto; white-space:nowrap; padding:0.7rem 0.9rem; font-size:0.85rem; }
+    .history-toggle-btn { position:static; flex:0 0 auto; width:44px; height:44px; font-size:1.05rem; }
     .history-sidebar { padding-top:60px; }
+
     .guide-length-row { flex-wrap:wrap; }
     .map-inline-frame { height:320px; }
-    .corner-quickbar { right:0.8rem; bottom:0.8rem; }
-    .corner-quickbar button { width:44px; height:44px; font-size:1.1rem; }
-    .corner-quickbar .cq-label { display:none; }
+
+    /* quick-launch becomes a bottom dock so it never covers the send button */
+    .corner-quickbar { left:0; right:0; bottom:0; flex-direction:row; justify-content:space-around; gap:0.3rem; padding:0.4rem 0.6rem calc(0.4rem + env(safe-area-inset-bottom, 0px)); background:var(--white); box-shadow:0 -4px 16px rgba(0,0,0,0.1); }
+    .corner-quickbar button { width:auto; height:auto; flex:1; max-width:120px; border-radius:12px; padding:0.35rem 0.4rem; flex-direction:column; gap:0.1rem; box-shadow:none; background:transparent; font-size:1.25rem; }
+    .corner-quickbar button:hover { transform:none; }
+    .corner-quickbar .cq-label { position:static; transform:none; opacity:1; background:none; color:var(--text-muted); padding:0; font-size:0.68rem; }
   }
 </style>
 
@@ -126,8 +145,12 @@
 <aside class="history-sidebar" id="history-sidebar" aria-hidden="true">
   <div class="history-sidebar-header">
     <span>Past Conversations</span>
-    <button type="button" class="history-new-btn" onclick="newChat()">＋ New chat</button>
     <button type="button" class="history-close-btn" id="history-close-btn" aria-label="Close">✕</button>
+  </div>
+  <div class="history-actions">
+    <button type="button" class="history-action-btn primary" onclick="newChat()">＋ New chat</button>
+    <button type="button" class="history-action-btn" onclick="exportChat()">⬇ Export this chat</button>
+    <button type="button" class="history-action-btn danger" onclick="deleteCurrentChat()">🗑 Delete this chat</button>
   </div>
   <input type="search" class="history-sidebar-search" id="history-search" placeholder="Search cities…" oninput="renderPastCities()" />
   <div class="history-sidebar-list" id="history-sidebar-list">
@@ -164,13 +187,7 @@
     <div class="guide-error" id="error-toast"></div>
 
     <div class="guide-chat-wrap">
-      <div class="guide-chat-label">Everything shows up right here — just ask, or use the shortcuts on the right</div>
-
-      <div class="guide-toolbar">
-        <button type="button" class="guide-tool-btn" onclick="newChat()">＋ New chat</button>
-        <button type="button" class="guide-tool-btn" onclick="exportChat()">⬇ Export</button>
-        <button type="button" class="guide-tool-btn danger" onclick="deleteCurrentChat()">🗑 Delete chat</button>
-      </div>
+      <div class="guide-chat-label">Everything shows up right here — just ask, or use the shortcuts</div>
 
       <div class="chat-messages" id="chat-messages"></div>
 
@@ -459,7 +476,7 @@ function showWelcome() {
   const welcome = document.createElement('div');
   welcome.className = 'msg bot';
   welcome.innerHTML = '<div class="msg-avatar">🧭</div><div class="msg-content"><div class="msg-bubble">Ready when you are — ask me anything about <strong>' +
-    escapeGuideHtml(currentCity) + '</strong>, or use the Budget, Hidden Gems, and Map shortcuts on the right.</div></div>';
+    escapeGuideHtml(currentCity) + '</strong>, or use the Budget, Hidden Gems, and Map shortcuts.</div></div>';
   box.appendChild(welcome);
 }
 
@@ -1060,6 +1077,19 @@ function toggleMic() {
 // URL can carry: ?city=Tbilisi&gem=Betlemi%20Church   (deep link from a gem card)
 //                ?city=Tbilisi&tool=budget|gems|map    (deep link from Home / nav)
 document.addEventListener('DOMContentLoaded', function () {
+  // On mobile the history button sits in the city row; on desktop it floats top-left
+  const mqMobile = window.matchMedia('(max-width:768px)');
+  const placeHistoryToggle = () => {
+    const btn = document.getElementById('history-toggle-btn');
+    const picker = document.querySelector('.city-picker');
+    const overlay = document.getElementById('history-overlay');
+    if (!btn || !picker || !overlay) return;
+    if (mqMobile.matches) { if (btn.parentNode !== picker) picker.insertBefore(btn, picker.firstChild); }
+    else if (btn.parentNode === picker) overlay.parentNode.insertBefore(btn, overlay);
+  };
+  placeHistoryToggle();
+  mqMobile.addEventListener('change', placeHistoryToggle);
+
   // Sidebar wiring first, so it works on every path (including deep links)
   document.getElementById('history-toggle-btn')?.addEventListener('click', openHistorySidebar);
   document.getElementById('history-close-btn')?.addEventListener('click', closeHistorySidebar);
