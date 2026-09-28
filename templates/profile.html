@@ -301,6 +301,60 @@
 }
 .btn-danger:hover { background: #c0392b; }
 
+/* ── AI preferences ── */
+.ai-prefs-summary {
+  font-size: 0.92rem; color: var(--text); line-height: 1.6; margin-bottom: 1.2rem;
+}
+.ai-prefs-section { margin-bottom: 1.1rem; }
+.ai-prefs-section h4 {
+  font-size: 0.78rem; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.05em; color: var(--text-muted); margin-bottom: 0.5rem;
+}
+.ai-prefs-tags { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.ai-prefs-tag {
+  background: var(--green-pale); color: var(--green);
+  border-radius: 50px; padding: 0.25rem 0.7rem;
+  font-size: 0.78rem; font-weight: 600;
+}
+.ai-prefs-list { list-style: none; padding: 0; margin: 0; }
+.ai-prefs-list li {
+  font-size: 0.85rem; color: var(--text); padding: 0.3rem 0 0.3rem 1.1rem;
+  position: relative; line-height: 1.4;
+}
+.ai-prefs-list li::before { content: '•'; position: absolute; left: 0; color: var(--ocean-light); }
+.ai-prefs-list.weak li::before { color: #ccc; }
+.ai-prefs-refresh {
+  background: none; border: none; color: var(--ocean); font-size: 0.78rem;
+  font-weight: 600; cursor: pointer; padding: 0; margin-top: 0.5rem;
+}
+.ai-prefs-refresh:hover { text-decoration: underline; }
+
+/* ── Manual preference notes ── */
+.manual-note-input {
+  width: 100%; min-height: 70px; resize: vertical;
+  padding: 0.75rem 1rem; border: 2px solid #e8ede9; border-radius: var(--radius);
+  font-family: 'DM Sans', sans-serif; font-size: 0.88rem; color: var(--text);
+  background: var(--sand); outline: none; transition: border-color 0.2s, box-shadow 0.2s;
+}
+.manual-note-input:focus {
+  border-color: var(--ocean-light);
+  box-shadow: 0 0 0 3px rgba(0,180,216,0.12);
+  background: white;
+}
+.manual-notes-list { margin-top: 1.2rem; display: flex; flex-direction: column; gap: 0.6rem; }
+.manual-note-item {
+  display: flex; align-items: flex-start; gap: 0.75rem;
+  background: var(--sand); border-radius: var(--radius);
+  padding: 0.7rem 1rem;
+}
+.manual-note-text { flex: 1; font-size: 0.85rem; color: var(--text); line-height: 1.4; }
+.manual-note-delete {
+  background: none; border: none; color: var(--text-muted); cursor: pointer;
+  font-size: 0.85rem; flex-shrink: 0; line-height: 1;
+}
+.manual-note-delete:hover { color: #c0392b; }
+.manual-notes-empty { font-size: 0.82rem; color: var(--text-muted); margin-top: 0.8rem; }
+
 @media (max-width: 600px) {
   .stats-bar { grid-template-columns: repeat(2, 1fr); }
   .stat-cell:nth-child(2) { border-right: none; }
@@ -505,6 +559,28 @@
           <p>Start using GzaVibe to see your insights here.</p>
         </div>
       {% endif %}
+
+      {# AI-powered travel habit & preference analysis #}
+      <div class="settings-card" id="aiPrefsCard">
+        <h3>🧠 AI Travel Preferences <span style="font-size:0.7rem;font-weight:600;color:var(--text-muted);text-transform:none;">(beta)</span></h3>
+        <div id="aiPrefsContent">
+          <p style="font-size:0.85rem;color:var(--text-muted);">Loading your travel personality…</p>
+        </div>
+      </div>
+
+      {# User-typed preferences — no waiting on activity, no AI guessing #}
+      <div class="settings-card" id="manualPrefsCard">
+        <h3>✍️ Your Own Notes</h3>
+        <p style="font-size:0.82rem;color:var(--text-muted);margin-bottom:1rem;">
+          Tell us directly — these are used as-is and also help the AI analysis above.
+        </p>
+        <div class="manual-note-form">
+          <textarea id="manualNoteInput" class="manual-note-input" maxlength="500"
+                    placeholder="e.g. I'm vegetarian, or I prefer quiet off-the-beaten-path spots over big landmarks…"></textarea>
+          <button class="btn btn-green" style="margin-top:0.6rem;" onclick="addManualNote()">Add Note</button>
+        </div>
+        <div id="manualNotesList" class="manual-notes-list"></div>
+      </div>
     </div>
 
     {# ── Tab: Settings ── #}
@@ -565,6 +641,138 @@ function switchTab(name) {
   document.querySelectorAll('.tab-btn').forEach(b => {
     if (b.textContent.toLowerCase().includes(name)) b.classList.add('active');
   });
+  if (name === 'insights') loadAIPreferences();
+}
+
+// ── AI travel preference analysis ──
+let aiPrefsLoaded = false;
+
+async function loadAIPreferences(force) {
+  const el = document.getElementById('aiPrefsContent');
+  if (!el) return;
+  if (aiPrefsLoaded && !force) {
+    return;
+  }
+
+  el.innerHTML = '<p style="font-size:0.85rem;color:var(--text-muted);">Analyzing your activity…</p>';
+
+  try {
+    const res = await fetch('/api/preferences' + (force ? '?refresh=1' : ''));
+    const data = await res.json();
+    aiPrefsLoaded = true;
+
+    renderManualNotes(data.manual_notes || []);
+
+    if (data.status === 'insufficient_data') {
+      el.innerHTML = `
+        <p style="font-size:0.85rem;color:var(--text-muted);">
+          Not enough activity yet to spot real patterns. Keep exploring cities, asking the guide questions,
+          and planning budgets — or add a note yourself below — and your travel personality will appear here.
+        </p>`;
+      return;
+    }
+
+    if (data.status !== 'ok' || !data.profile) {
+      el.innerHTML = `
+        <p style="font-size:0.85rem;color:var(--text-muted);">
+          Couldn't generate insights right now.
+        </p>
+        <button class="ai-prefs-refresh" onclick="loadAIPreferences(true)">Try again</button>`;
+      return;
+    }
+
+    const p = data.profile;
+    const tagList = (arr) => (arr && arr.length)
+      ? `<div class="ai-prefs-tags">${arr.map(t => `<span class="ai-prefs-tag">${escapeHtml(t)}</span>`).join('')}</div>`
+      : '';
+    const bulletList = (arr, weak) => (arr && arr.length)
+      ? `<ul class="ai-prefs-list${weak ? ' weak' : ''}">${arr.map(t => `<li>${escapeHtml(t)}</li>`).join('')}</ul>`
+      : '<p style="font-size:0.82rem;color:var(--text-muted);">None identified yet.</p>';
+
+    let html = '';
+    if (p.summary) {
+      html += `<div class="ai-prefs-summary">${escapeHtml(p.summary)}</div>`;
+    }
+    if (p.travel_style || (p.interests && p.interests.length) || (p.preferred_destinations && p.preferred_destinations.length)) {
+      html += `<div class="ai-prefs-section"><h4>At a glance</h4>${tagList([
+        ...(p.travel_style ? [p.travel_style] : []),
+        ...(p.interests || []),
+        ...(p.preferred_destinations || []),
+      ])}</div>`;
+    }
+    html += `<div class="ai-prefs-section"><h4>What you've told us directly</h4>${bulletList(p.explicit_preferences)}</div>`;
+    html += `<div class="ai-prefs-section"><h4>Strong patterns in your activity</h4>${bulletList(p.strong_patterns)}</div>`;
+    html += `<div class="ai-prefs-section"><h4>Weaker, still-forming patterns</h4>${bulletList(p.weak_patterns, true)}</div>`;
+    html += `<button class="ai-prefs-refresh" onclick="loadAIPreferences(true)">🔄 Refresh analysis</button>`;
+
+    el.innerHTML = html;
+  } catch (e) {
+    aiPrefsLoaded = false;
+    el.innerHTML = `
+      <p style="font-size:0.85rem;color:var(--text-muted);">Network error while loading insights.</p>
+      <button class="ai-prefs-refresh" onclick="loadAIPreferences(true)">Try again</button>`;
+  }
+}
+
+function escapeHtml(str) {
+  const div = document.createElement('div');
+  div.textContent = str == null ? '' : String(str);
+  return div.innerHTML;
+}
+
+// ── Manually-typed preference notes ──
+function renderManualNotes(notes) {
+  const list = document.getElementById('manualNotesList');
+  if (!list) return;
+
+  if (!notes.length) {
+    list.innerHTML = '<p class="manual-notes-empty">No notes yet — add one above and it\'ll factor into your analysis.</p>';
+    return;
+  }
+
+  list.innerHTML = notes.map(n => `
+    <div class="manual-note-item" data-id="${n.id}">
+      <div class="manual-note-text">${escapeHtml(n.note)}</div>
+      <button class="manual-note-delete" title="Delete note" onclick="deleteManualNote(${n.id})">✕</button>
+    </div>
+  `).join('');
+}
+
+async function addManualNote() {
+  const input = document.getElementById('manualNoteInput');
+  const note = input.value.trim();
+  if (!note) return;
+
+  try {
+    const res = await fetch('/api/preferences/manual', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ note })
+    });
+    const data = await res.json();
+    if (res.ok) {
+      input.value = '';
+      // A new explicit signal is available — re-run the analysis to include it.
+      await loadAIPreferences(true);
+    } else {
+      alert(data.error || 'Failed to add note.');
+    }
+  } catch {
+    alert('Network error. Please try again.');
+  }
+}
+
+async function deleteManualNote(id) {
+  try {
+    const res = await fetch(`/api/preferences/manual/${id}`, { method: 'DELETE' });
+    if (res.ok) {
+      await loadAIPreferences(true);
+    } else {
+      alert('Failed to delete note.');
+    }
+  } catch {
+    alert('Network error. Please try again.');
+  }
 }
 
 // ── History filter by page ──

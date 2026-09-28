@@ -254,16 +254,74 @@ const BUDGET_STORAGE_KEY = 'gzavibe-budget-plan';
 /* ═══════════════════════════════════════════════════════
    PERSISTENCE — plain text turns survive navigating away
 ══════════════════════════════════════════════════════════ */
+let guideRestoring = false;
+
 function saveGuideState() {
-  const messages = Array.from(document.querySelectorAll('#chat-messages .msg:not(.msg-rich)')).map(el => ({
-    role: el.classList.contains('user') ? 'user' : 'bot',
-    text: el.querySelector('.msg-bubble')?.textContent || ''
-  }));
+  if (guideRestoring) return;   // never overwrite saved state while it is being rebuilt
+  const messages = [];
+  document.querySelectorAll('#chat-messages .msg').forEach(el => {
+    const bubble = el.querySelector('.msg-bubble');
+    if (!bubble) return;
+    if (el.classList.contains('msg-rich')) {
+      // Skip cards that are still loading; keep finished plans / gems / map / topic cards.
+      if (bubble.querySelector('.loading-pulse')) return;
+      const item = { role: 'bot', rich: true, html: bubble.innerHTML };
+      const list = bubble.querySelector('.gem-name-list');
+      if (list) {
+        const gid = list.id.replace(/-list$/, '');
+        const sess = gemSessions[gid];
+        if (sess) {
+          item.gem = { id: gid, city: sess.city, all: sess.all, shown: sess.shown, done: sess.done };
+          item.html = null;
+        }
+      }
+      messages.push(item);
+    } else {
+      messages.push({ role: el.classList.contains('user') ? 'user' : 'bot', text: bubble.textContent || '' });
+    }
+  });
   try {
     localStorage.setItem(GUIDE_STORAGE_KEY, JSON.stringify({
       city: currentCity, length: currentLength, messages, ts: Date.now()
     }));
   } catch (e) { /* ignore */ }
+}
+
+function restoreRichMsg(m) {
+  if (m.gem) {
+    const g = m.gem;
+    const id = g.id;
+    const sess = gemSessions[id] = { city: g.city, all: g.all || [], seen: new Set(), shown: 0, done: !!g.done };
+    sess.all.forEach(p => sess.seen.add(String(p.name).trim().toLowerCase()));
+    const row = appendRichMsg(
+      '<div class="card-title">💎 Hidden Gems — ' + escapeGuideHtml(g.city) + '</div>' +
+      '<div class="gem-name-list" id="' + id + '-list"></div>' +
+      '<div class="gem-more-row"><button type="button" class="guide-tool-btn" id="' + id + '-more" onclick="gemsMore(\'' + id + '\')">Show 5 more</button>' +
+      '<span class="gem-more-note" id="' + id + '-note"></span></div>' +
+      '<div class="gem-detail" id="' + id + '-detail"></div>'
+    );
+    const list = row.querySelector('#' + id + '-list');
+    sess.all.slice(0, g.shown || 0).forEach(p => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'gem-name-btn';
+      b.textContent = (GUIDE_GEM_CAT_EMOJI[p.category] || '💎') + ' ' + p.name;
+      b.addEventListener('click', () => gemShow(id, p, b));
+      list.appendChild(b);
+    });
+    sess.shown = Math.min(g.shown || 0, sess.all.length);
+    if (sess.done && sess.shown >= sess.all.length) {
+      row.querySelector('#' + id + '-more').style.display = 'none';
+      row.querySelector('#' + id + '-note').textContent = 'That\'s all the hidden gems I could find for ' + sess.city + '.';
+    }
+    // Keep new card ids from colliding with restored ones.
+    const n = parseInt(String(id).replace(/\D/g, ''), 10);
+    if (!isNaN(n) && n >= cardSeq) cardSeq = n + 1;
+    return;
+  }
+  appendRichMsg(m.html || '');
+  const mm = /(?:id|-)="?(?:bf|gm)(\d+)/.exec(m.html || '');
+  if (mm && parseInt(mm[1], 10) >= cardSeq) cardSeq = parseInt(mm[1], 10) + 1;
 }
 
 function restoreGuideState() {
@@ -279,10 +337,15 @@ function restoreGuideState() {
 
   const box = document.getElementById('chat-messages');
   box.innerHTML = '';
-  if (Array.isArray(state.messages) && state.messages.length) {
-    state.messages.forEach(m => appendMsg(m.role, m.text, true));
-  } else {
-    showWelcome();
+  guideRestoring = true;
+  try {
+    if (Array.isArray(state.messages) && state.messages.length) {
+      state.messages.forEach(m => m.rich ? restoreRichMsg(m) : appendMsg(m.role, m.text, true));
+    } else {
+      showWelcome();
+    }
+  } finally {
+    guideRestoring = false;
   }
 }
 
@@ -528,6 +591,7 @@ function appendRichMsg(innerHtml) {
   row.innerHTML = '<div class="msg-avatar">🧭</div><div class="msg-content"><div class="msg-bubble">' + innerHtml + '</div></div>';
   box.appendChild(row);
   box.scrollTop = box.scrollHeight;
+  saveGuideState();
   return row;
 }
 
@@ -696,6 +760,7 @@ Rules:
     }
   }
   box.scrollTop = box.scrollHeight;
+  saveGuideState();
 }
 
 /* ═══════════════════════════════════════════════════════
@@ -757,6 +822,7 @@ async function triggerGemsFlow() {
     bubble.innerHTML = '<p style="color:#c0392b">Something went wrong finding gems. Please try again.</p>';
   } finally {
     box.scrollTop = box.scrollHeight;
+    saveGuideState();
   }
 }
 
@@ -798,6 +864,7 @@ async function gemsMore(id) {
   }
   const box = document.getElementById('chat-messages');
   box.scrollTop = box.scrollHeight;
+  saveGuideState();
 }
 
 async function fetchGemInfo(city, name) {
